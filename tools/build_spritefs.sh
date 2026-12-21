@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="${ROOT}/tools/sdcard/mons"
+SRC="${SPRITE_SRC:-${ROOT}/tools/sdcard/mons}"  # SPRITE_SRC: test with a different set
 STAGING="${ROOT}/tools/build/spritefs_staging"
 OUT="${1:-${ROOT}/tools/build/storage.littlefs.bin}"
 # Read the "storage" partition size straight from boards/175c/partitions.csv

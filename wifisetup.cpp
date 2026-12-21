@@ -143,6 +143,7 @@ static String pageShell(const String &body) {
                "text-transform:uppercase;color:#fff;background:var(--green);border:3px solid var(--ink);border-radius:14px;box-shadow:0 4px 0 var(--ink)}"
                "button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}"
                ".s{color:#6b6a74;font-size:12px}a{color:var(--blue)}"
+               ".chk{display:flex;align-items:center;gap:10px;margin:10px 0 0;font-size:12px}.chk input{width:22px;height:22px;padding:0;accent-color:var(--green)}"
                "</style></head><body><div class=wrap>"
                "<div class=logo><i>TAMA</i><b>POKE</b></div><div class=sub>WI-FI SETUP</div>");
   h += F("<div class=pals>");
@@ -166,7 +167,8 @@ static void handleRoot() {
                "<label>NETWORK</label><select name=s>");
   b += netOptions.length() ? netOptions : F("<option value=''>(no networks found)</option>");
   b += F("</select><label>OR TYPE THE NAME</label><input name=m maxlength=32 autocapitalize=off autocorrect=off>"
-         "<label>PASSWORD</label><input name=p type=password maxlength=63 autocapitalize=off autocorrect=off>"
+         "<label>PASSWORD</label><input id=pw name=p type=password maxlength=63 autocapitalize=off autocorrect=off>"
+         "<label class=chk><input type=checkbox onclick=\"document.getElementById('pw').type=this.checked?'text':'password'\"> SHOW PASSWORD</label>"
          "<button type=submit>Connect</button></form><p class=s>Your details stay on the device and are only used to join your network.</p>");
   srv->send(200, "text/html", pageShell(b));
 }
@@ -223,8 +225,9 @@ static void startNow() {
     st = WS_BUSY;
     return;
   }
-  static const char alpha[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // no 0/O/1/I
-  for (int i = 0; i < 8; i++) apPass[i] = alpha[esp_random() % 32];
+  // WPA2 needs at least 8 characters, so that is as short as it gets. Digits only:
+  // quick to type, and the QR code on screen means most people never type it.
+  for (int i = 0; i < 8; i++) apPass[i] = (char)('0' + esp_random() % 10);
   apPass[8] = 0;
   lastSsid[0] = 0;
   brandIcons = iconSvg(SPR_ICON_FOOD);
@@ -312,4 +315,9 @@ bool wifiSetupActive() { return st == WS_STARTING || st == WS_WAITING || st == W
 WifiSetupState wifiSetupState() { return st; }
 const char *wifiSetupApName() { return kApName; }
 const char *wifiSetupApPass() { return apPass; }
+const char *wifiSetupQrText() {
+  static char t[64];
+  snprintf(t, sizeof(t), "WIFI:T:WPA;S:%s;P:%s;;", kApName, apPass);
+  return t;
+}
 const char *wifiSetupLastSsid() { return lastSsid; }

@@ -46,6 +46,7 @@
 #include "bttime.h"
 #include "wifisetup.h"
 #include "otaupdate.h"
+#include "qrcode.h"
 #include "clockzone.h"
 #include "i18n.h"
 #include "audio.h"
@@ -2887,15 +2888,26 @@ void renderWifi() {
       centerLine(180, "Scanning for networks", 2, UI_INK);
       break;
     case WS_WAITING:
-      centerLine(84, "1. Join this WiFi:", 2, UI_INK);
-      centerLine(110, wifiSetupApName(), 2, BLUE);
-      centerLine(142, "Password:", 2, UI_INK);
-      centerLine(164, wifiSetupApPass(), 3, UI_BAR_BAD);
-      centerLine(214, "2. A page opens. If not,", 2, UI_INK);
-      centerLine(238, "go to 192.168.4.1", 2, BLUE);
-      centerLine(276, "3. Pick your home WiFi", 2, UI_INK);
-      centerLine(300, "and tap Connect", 2, UI_INK);
+    {
+      // QR code that joins the setup network (camera app / WiFi QR scanner)
+      static QrCode qr;
+      static char qrFor[64] = "";
+      const char *qt = wifiSetupQrText();
+      if (strcmp(qt, qrFor) != 0) { qrEncode(qt, qr); snprintf(qrFor, sizeof(qrFor), "%s", qt); }
+      const int S = 5, Q = 8, side = QR_SIZE * S + 2 * Q, bx = CX - side / 2, by = 62;
+      gfx->fillRoundRect(bx, by, side, side, 8, RGB565_WHITE);
+      for (int y = 0; y < QR_SIZE; y++)
+        for (int x = 0; x < QR_SIZE; x++)
+          if (qr.m[y][x]) gfx->fillRect(bx + Q + x * S, by + Q + y * S, S, S, RGB565_BLACK);
+      centerLine(236, "Scan to join, or:", 2, UI_INK);
+      char l[32];
+      snprintf(l, sizeof(l), "WiFi %s", wifiSetupApName());
+      centerLine(260, l, 2, BLUE);
+      snprintf(l, sizeof(l), "Password %s", wifiSetupApPass());
+      centerLine(284, l, 2, UI_BAR_BAD);
+      centerLine(312, "Then open 192.168.4.1", 2, UI_INK);
       break;
+    }
     case WS_CONNECTING: {
       char n[26];
       snprintf(n, sizeof(n), "%.24s", wifiSetupLastSsid());

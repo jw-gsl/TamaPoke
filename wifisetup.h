@@ -28,5 +28,6 @@ void wifiSetupPoll();      // call every loop pass while active
 bool wifiSetupActive();    // anything but IDLE/SAVED/BUSY needs the loop to keep polling
 WifiSetupState wifiSetupState();
 const char *wifiSetupApName();
-const char *wifiSetupApPass();     // 8 characters, valid for this session only
+const char *wifiSetupApPass();     // 8 digits (the WPA2 minimum length), valid for this session only
+const char *wifiSetupQrText();     // "WIFI:T:WPA;S:...;P:...;;" for the join QR code
 const char *wifiSetupLastSsid();   // network last tried (for the screen), not the password

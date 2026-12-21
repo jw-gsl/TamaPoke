@@ -24,10 +24,7 @@ void Pet::newEgg() {
   prevSpeciesId = -1;
   eggTarget = pickEggSpecies();  // especie oculta segun rareza y pokedex
   starterPick = (registeredCount() == 0) || chooseEgg;  // primera partida (o ajuste "choose"): el jugador elige
-  // sorteo shiny: 1/48 base, mejor con despedida y con racha/vinculo altos
-  int shinyBase = (lastEnd == CER_FAREWELL ? TUNE_SHINY_BASE_BLESSED : TUNE_SHINY_BASE) - careBonus();
-  if (shinyBase < TUNE_SHINY_BEST) shinyBase = TUNE_SHINY_BEST;
-  eggShiny = (random(shinyBase) == 0);
+  eggShiny = false;  // no shiny sprites are stored any more (space for gen 2)
   eggTaps = 0;
   fullness = 80;
   joy = 80;
@@ -248,9 +245,9 @@ int16_t Pet::pickEggSpecies() {
   // si la pokedex del tier esta completa, vale cualquiera del tier
   for (int pass = 0; pass < 2; pass++) {
     for (int t = tier; t >= R_COMUN; t--) {
-      int16_t cand[200];
+      int16_t cand[DEX_COUNT];
       int n = 0;
-      for (int16_t d = 1; d <= DEX_COUNT && n < 200; d++) {
+      for (int16_t d = 1; d <= DEX_COUNT && n < DEX_COUNT; d++) {
         if (DEX_TBL[d].rarity != t) continue;
         if (pass == 0 && !lineHasUnregistered(d)) continue;
         cand[n++] = d;
@@ -631,8 +628,8 @@ void Pet::load() {
   trDef = prefs.getUChar("tdef", 0);
   trSpe = prefs.getUChar("tspe", 0);
   berryKnown = prefs.getBool("bk", false);
-  shiny = prefs.getBool("shy", false);
-  eggShiny = prefs.getBool("eshy", false);
+  shiny = false;  // shiny sprites were removed; ignore anything an old save holds
+  eggShiny = false;
   starterPick = prefs.getBool("stpk", false);
   difficulty = prefs.getUChar("diff", 1);
   if (difficulty > 2) difficulty = 1;

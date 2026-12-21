@@ -1086,10 +1086,6 @@ void handleSerial() {
     }
     Serial.println();
     Serial.println("DONE");
-  } else if (line == "SHINY") {  // alterna shiny del actual (pruebas)
-    pet.shiny = !pet.shiny;
-    Serial.printf("shiny=%d\n", pet.shiny);
-    Serial.println("DONE");
   } else if (line.startsWith("NICK ")) {
     pet.rename(line.substring(5).c_str());
     Serial.printf("nick=%s\n", pet.nick);

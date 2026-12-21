@@ -187,7 +187,7 @@ DEX = [
 ]
 
 # el primer huevo de la partida siempre es un inicial clasico
-CLASSIC = [1, 4, 7, 25, 133]
+CLASSIC = [1, 4, 7, 133]  # Pikachu is Pichu's evolution now (still a starter-screen choice)
 
 # rarezas de las formas base (lo que no este aqui y sea base = comun)
 RARE = {58, 77, 83, 88, 95, 106, 107, 108, 111, 113, 114, 115, 122, 123,

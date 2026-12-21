@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from dex_data import DEX, TYPE_ACCENTS, CLASSIC, RARE, LEGENDARY
 from dex_stats import BASE_STATS
-from dex_data_ext import DEX_EXT, RARE_EXT, LEGENDARY_EXT, STATS_EXT
+from dex_data_ext import DEX_EXT, RARE_EXT, LEGENDARY_EXT, STATS_EXT, GEN1_PATCH
 
 
 def rgb565(hexcol):
@@ -34,7 +34,7 @@ def main():
     out = []
     out.append("#pragma once\n#include <stdint.h>\n\n")
     out.append("// GENERADO por tools/gen_dex.py desde tools/dex_data.py - no editar\n\n")
-    out.append("#define DEX_COUNT 386  // numeros reales de la Pokedex nacional (gen 2 vacia salvo 183/184/202)\n")
+    out.append("#define DEX_COUNT 386  // numeros reales de la Pokedex nacional \n")
     out.append("#define DEX_EEVEE 133  // rama al azar: 134/135/136\n\n")
     out.append(
         "// rareza: 0 = solo por evolucion, 1 = comun, 2 = raro, 3 = legendario\n"
@@ -48,7 +48,10 @@ def main():
         "  uint8_t bHp, bAtk, bDef, bSpe;  // base stats (PokeAPI)\n"
         "  uint8_t biome;        // 0 pradera 1 playa 2 bosque 3 volcan 4 montana 5 nieve\n"
         "};\n\n")
-    full = sorted(DEX + DEX_EXT, key=lambda d: d[0])
+    # gen 1 lines that gen 2 extends (only where the gen 1 table has no evolution of its own)
+    gen1 = [(d[0], d[1], d[2], d[3], GEN1_PATCH[d[0]][0], GEN1_PATCH[d[0]][1])
+            if d[0] in GEN1_PATCH and d[4] == 0 else d for d in DEX]
+    full = sorted(gen1 + DEX_EXT, key=lambda d: d[0])
     stats_all = dict(BASE_STATS)
     stats_all.update(STATS_EXT)
     rare_all = set(RARE) | set(RARE_EXT)

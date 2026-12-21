@@ -59,7 +59,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "1.26"
+#define FW_VERSION "1.27"
 
 #if defined(BOARD_GUITION_4848S040)
 // ST7701S: la secuencia de init viaja por SPI de 3 hilos y los pixels por el
@@ -2736,7 +2736,7 @@ static const HelpPage HELP[] = {
       { nullptr, "EVOLVE",   "At its level, with every stat 40+, a button appears. You choose when." },
       { nullptr, "FAREWELL", "A final form after 3 days can say goodbye. It blesses the next egg." },
       { nullptr, "RUN AWAY", "All stats at 0 for an hour. The next egg is common." } } },
-  { "EGGS AND DEVICE", 0xB184, 4, {
+  { "EGGS & DEVICE", 0xB184, 4, {
       { nullptr, "RARE EGGS", "Daily streaks and bond make rare eggs and shinies likelier." },
       { nullptr, "CHOOSE",    "Settings, NEW EGG: pick any species." },
       { nullptr, "PWR BUTTON","Click: main screen. 3 clicks: lock. Hold 4 s: off." },

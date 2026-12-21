@@ -59,7 +59,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "1.27"
+#define FW_VERSION "1.28"
 
 #if defined(BOARD_GUITION_4848S040)
 // ST7701S: la secuencia de init viaja por SPI de 3 hilos y los pixels por el
@@ -818,7 +818,7 @@ void loop() {
   otaPoll(otaTick);
   {  // actualizacion instalada: reinicia para arrancar con el firmware nuevo
     static uint32_t doneAt = 0;
-    if (otaInfo().state == OTA_DONE) {
+    if (otaInfo().state == OTA_DONE && otaInfo().firmware) {
       if (!doneAt) doneAt = millis();
       else if (millis() - doneAt > 3000) { pet.flushSave(); delay(100); ESP.restart(); }
     }
@@ -1936,6 +1936,7 @@ static uint32_t screenKey() {
   } else if (updateOpen) {
     const OtaInfo &o = otaInfo();
     h = mixKey(h, o.state);
+    h = mixKey(h, o.phase);
     h = mixKey(h, o.size ? (uint32_t)((uint64_t)o.done * 100 / o.size) : 0);
     h = mixKey(h, strlen(o.msg));
   } else if (helpOpen) {
@@ -2850,7 +2851,7 @@ void settingsTap(int16_t x, int16_t y) {
     case 4:  // UPDATE: busca una version nueva
       updateOpen = true;
       otaReset();
-      otaRequestCheck();
+      otaRequestCheck();  // firmware and sprites in one go
       sfxPlay(SFX_TAP);
       return;
   }
@@ -2952,28 +2953,48 @@ void wifiTap(int16_t x, int16_t y) {
 }
 
 // ---------- actualizacion por Wi-Fi ----------
+// una sola actualizacion: comprueba firmware y sprites a la vez, INSTALL hace los dos
 void renderUpdate() {
   const OtaInfo &o = otaInfo();
   gfx->fillScreen(RGB565_BLACK);
   fillBackdrop(UI_BG_DAY);
   centerLine(34, "UPDATE", 3, UI_INK);
-  char t[32];
-  snprintf(t, sizeof(t), "Installed: v%s", FW_VERSION);
-  centerLine(84, t, 2, UI_INK);
+  char t[40];
   const uint16_t BLUE = 0x4C98;
   bool showBack = true;
+  snprintf(t, sizeof(t), "Installed: v%s", FW_VERSION);
+  centerLine(84, t, 2, UI_INK);
   switch (o.state) {
     case OTA_IDLE:
     case OTA_CHECK_PENDING:
-      centerLine(160, "Checking for updates", 2, UI_INK);
-      centerLine(186, "on GitHub...", 2, UI_INK);
+      if (o.size > 0) {  // comparing the sprite files already on the device
+        centerLine(150, "Checking your files", 2, UI_INK);
+        snprintf(t, sizeof(t), "%u / %u", (unsigned)o.done, (unsigned)o.size);
+        centerLine(184, t, 3, UI_INK);
+      } else {
+        centerLine(160, "Checking for updates", 2, UI_INK);
+        centerLine(186, "on GitHub...", 2, UI_INK);
+      }
       break;
     case OTA_UPTODATE:
-      centerLine(160, "You are up to date.", 2, UI_BAR_OK);
+      centerLine(150, "Everything is", 2, UI_BAR_OK);
+      centerLine(176, "up to date.", 2, UI_BAR_OK);
       break;
-    case OTA_AVAILABLE:
-      snprintf(t, sizeof(t), "New version: v%s", o.remote);
-      centerLine(140, t, 2, BLUE);
+    case OTA_AVAILABLE: {
+      centerLine(116, "Update available", 2, BLUE);
+      int ly = 148;
+      if (o.firmware) {
+        snprintf(t, sizeof(t), "Firmware v%s", o.remote);
+        centerLine(ly, t, 2, UI_INK);
+        ly += 26;
+      }
+      if (o.files) {
+        snprintf(t, sizeof(t), "%u sprite files", (unsigned)o.files);
+        centerLine(ly, t, 2, UI_INK);
+        ly += 26;
+      }
+      snprintf(t, sizeof(t), "%.1f MB to download", o.size / 1048576.0);
+      centerLine(ly, t, 1, UI_TRACK);
       gfx->fillRoundRect(CX - 100, 214, 200, 52, 14, UI_BAR_OK);
       gfx->setTextColor(UI_BG_DAY);
       setSize(3);
@@ -2981,14 +3002,15 @@ void renderUpdate() {
       printT("INSTALL");
       centerLine(284, "Keep it on USB or charged", 1, UI_INK);
       break;
+    }
     case OTA_INSTALL_PENDING:
     case OTA_INSTALLING: {
       showBack = false;
-      snprintf(t, sizeof(t), "Installing v%s", o.remote);
-      centerLine(130, t, 2, UI_INK);
+      centerLine(130, o.phase == 0 && o.files ? "Downloading sprites" : "Installing firmware", 2, UI_INK);
       int bw = 260, bx = CX - bw / 2, by = 180;
       gfx->drawRoundRect(bx, by, bw, 26, 8, UI_INK);
       int pct = o.size ? (int)((uint64_t)o.done * 100 / o.size) : 0;
+      if (pct > 100) pct = 100;
       gfx->fillRoundRect(bx + 3, by + 3, (bw - 6) * pct / 100, 20, 5, UI_BAR_OK);
       snprintf(t, sizeof(t), "%d%%", pct);
       centerLine(222, t, 3, UI_INK);
@@ -2996,9 +3018,14 @@ void renderUpdate() {
       break;
     }
     case OTA_DONE:
-      showBack = false;
-      centerLine(150, "UPDATED!", 3, UI_BAR_OK);
-      centerLine(196, "Restarting...", 2, UI_INK);
+      if (o.firmware) {
+        showBack = false;
+        centerLine(150, "UPDATED!", 3, UI_BAR_OK);
+        centerLine(196, "Restarting...", 2, UI_INK);
+      } else {
+        centerLine(150, "UPDATED!", 3, UI_BAR_OK);
+        centerLine(196, "New sprites are ready.", 2, UI_INK);
+      }
       break;
     case OTA_ERROR: {
       centerLine(110, "UPDATE PROBLEM", 2, UI_BAR_BAD);
@@ -3015,7 +3042,7 @@ void renderUpdate() {
       }
       centerLine(150, l1, 2, UI_INK);
       if (l2[0]) centerLine(174, l2, 2, UI_INK);
-      centerLine(230, "Nothing was changed.", 2, UI_INK);
+      centerLine(230, "Files already done are kept.", 2, UI_INK);
       break;
     }
   }
@@ -3025,7 +3052,8 @@ void renderUpdate() {
 
 void updateTap(int16_t x, int16_t y) {
   const OtaInfo &o = otaInfo();
-  if (o.state == OTA_INSTALL_PENDING || o.state == OTA_INSTALLING || o.state == OTA_DONE) return;
+  if (o.state == OTA_CHECK_PENDING || o.state == OTA_INSTALL_PENDING || o.state == OTA_INSTALLING) return;
+  if (o.state == OTA_DONE && o.firmware) return;  // restarting
   if (o.state == OTA_AVAILABLE && y >= 214 && y <= 266 && x >= CX - 100 && x <= CX + 100) {
     otaRequestInstall();
     sfxPlay(SFX_TAP);

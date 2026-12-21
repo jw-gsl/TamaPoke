@@ -78,3 +78,59 @@ TEST(ota, el_hash_se_compara_sin_distinguir_mayusculas) {
   CHECK(!otaHexEquals(d, "abc"));
   CHECK(!otaHexEquals(d, nullptr));
 }
+
+TEST(ota, lista_de_sprites_cabecera_y_lineas) {
+  int fmt = 0;
+  char tag[28];
+  CHECK(otaParseSpriteHeader("TPSPRITES 1 v1.28", &fmt, tag, sizeof(tag)));
+  CHECK_EQ(fmt, 1);
+  CHECK_STREQ(tag, "v1.28");
+  CHECK(!otaParseSpriteHeader("TPSPRITES 1 ../evil", &fmt, tag, sizeof(tag)));
+  CHECK(!otaParseSpriteHeader("OTHER 1 v1", &fmt, tag, sizeof(tag)));
+  CHECK(!otaParseSpriteHeader("TPSPRITES 1", &fmt, tag, sizeof(tag)));
+
+  const char *h64 = "6bfd654856ec30345a087c2b8847b05fc081c31b9be13ad3af861531188ed425";
+  char line[160], name[20], hex[65];
+  uint32_t size = 0;
+  snprintf(line, sizeof(line), "p025.bin 45120 %s", h64);
+  CHECK(otaParseSpriteLine(line, name, sizeof(name), &size, hex));
+  CHECK_STREQ(name, "p025.bin");
+  CHECK_EQ(size, (uint32_t)45120);
+  CHECK_STREQ(hex, h64);
+  snprintf(line, sizeof(line), "thumbs.bin 425536 %s", h64);
+  CHECK(otaParseSpriteLine(line, name, sizeof(name), &size, hex));
+}
+
+TEST(ota, lista_de_sprites_rechaza_nombres_y_datos_malos) {
+  const char *h64 = "6bfd654856ec30345a087c2b8847b05fc081c31b9be13ad3af861531188ed425";
+  char line[160], name[20], hex[65];
+  uint32_t size = 0;
+  const char *bad[] = { "../p025.bin", "p25.bin", "p0250.bin", "p025.exe", "/p025.bin", "nvs.bin", "p025.bin.tmp" };
+  for (const char *b : bad) {
+    snprintf(line, sizeof(line), "%s 100 %s", b, h64);
+    CHECK(!otaParseSpriteLine(line, name, sizeof(name), &size, hex));
+  }
+  snprintf(line, sizeof(line), "p025.bin 0 %s", h64);
+  CHECK(!otaParseSpriteLine(line, name, sizeof(name), &size, hex));
+  snprintf(line, sizeof(line), "p025.bin 99999999 %s", h64);  // > 2 MB
+  CHECK(!otaParseSpriteLine(line, name, sizeof(name), &size, hex));
+  CHECK(!otaParseSpriteLine("p025.bin 100 abc", name, sizeof(name), &size, hex));
+  CHECK(!otaParseSpriteLine("p025.bin 100 zzfd654856ec30345a087c2b8847b05fc081c31b9be13ad3af861531188ed425", name, sizeof(name), &size, hex));
+}
+
+TEST(ota, hex_a_bytes_y_vuelta) {
+  uint8_t d[32];
+  const char *h = "000102030405060708090a0b0c0d0e0f101112131415161718191A1B1C1D1E1F";
+  CHECK(otaHexToBytes(h, d));
+  for (int i = 0; i < 32; i++) CHECK_EQ((int)d[i], i);
+  CHECK(otaHexEquals(d, h));
+  CHECK(!otaHexToBytes("00", d));
+}
+
+TEST(ota, etiqueta_de_version_en_la_url) {
+  CHECK(otaTagOk("v1.28"));
+  CHECK(!otaTagOk(""));
+  CHECK(!otaTagOk("v1/../x"));
+  CHECK(!otaTagOk("v1 28"));
+  CHECK(!otaTagOk("a..b"));
+}

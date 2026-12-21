@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <ctype.h>
+#include <stdio.h>
 
 // "1.26", "v1.26", "1.26.1" -> comparable number, or -1 if malformed
 // (anything after the digits, e.g. "-dev", makes it malformed).
@@ -117,6 +118,75 @@ inline bool otaHexEquals(const uint8_t *digest32, const char *hex) {
     a = (char)tolower((unsigned char)a);
     b = (char)tolower((unsigned char)b);
     if (a != H[digest32[i] >> 4] || b != H[digest32[i] & 15]) return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sprite list (sprites.txt, attached to every release by the release workflow):
+//   line 1:  TPSPRITES <format> <tag>            e.g. TPSPRITES 1 v1.28
+//   others:  <file name> <size in bytes> <sha256 hex>
+// ---------------------------------------------------------------------------
+#define OTA_SPRITE_FORMAT 1
+#define OTA_SPRITE_MAX_BYTES (2UL * 1024 * 1024)
+
+// release tag as used in a URL path: letters, digits . _ - only
+inline bool otaTagOk(const char *t) {
+  if (!t) return false;
+  size_t n = strlen(t);
+  if (n == 0 || n > 24 || strstr(t, "..")) return false;
+  for (size_t i = 0; i < n; i++) {
+    char c = t[i];
+    if (!(isalnum((unsigned char)c) || c == '.' || c == '_' || c == '-')) return false;
+  }
+  return true;
+}
+
+// pNNN.bin or thumbs.bin: nothing else may be written to the sprite store
+inline bool otaSpriteNameOk(const char *n) {
+  if (!n) return false;
+  if (strcmp(n, "thumbs.bin") == 0) return true;
+  return strlen(n) == 8 && n[0] == 'p' && isdigit((unsigned char)n[1]) && isdigit((unsigned char)n[2]) &&
+         isdigit((unsigned char)n[3]) && strcmp(n + 4, ".bin") == 0;
+}
+
+inline bool otaParseSpriteHeader(const char *line, int *format, char *tag, size_t tagSize) {
+  if (!line || !format || !tag || tagSize < 2) return false;
+  char word[12], t[40];
+  unsigned f = 0;
+  if (sscanf(line, "%11s %u %39s", word, &f, t) != 3) return false;
+  if (strcmp(word, "TPSPRITES") != 0 || !otaTagOk(t) || strlen(t) >= tagSize) return false;
+  *format = (int)f;
+  strcpy(tag, t);
+  return true;
+}
+
+inline bool otaParseSpriteLine(const char *line, char *name, size_t nameSize, uint32_t *size, char *hex65) {
+  if (!line || !name || !size || !hex65 || nameSize < 16) return false;
+  char n[20], h[80];
+  unsigned long sz = 0;
+  if (sscanf(line, "%19s %lu %79s", n, &sz, h) != 3) return false;
+  if (!otaSpriteNameOk(n) || sz == 0 || sz > OTA_SPRITE_MAX_BYTES || strlen(h) != 64) return false;
+  for (int i = 0; i < 64; i++)
+    if (!isxdigit((unsigned char)h[i])) return false;
+  strcpy(name, n);
+  *size = (uint32_t)sz;
+  strcpy(hex65, h);
+  return true;
+}
+
+// 64 hex chars -> 32 bytes
+inline bool otaHexToBytes(const char *hex, uint8_t *out32) {
+  if (!hex || strlen(hex) != 64) return false;
+  for (int i = 0; i < 32; i++) {
+    int v = 0;
+    for (int k = 0; k < 2; k++) {
+      char c = (char)tolower((unsigned char)hex[2 * i + k]);
+      int d = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : -1;
+      if (d < 0) return false;
+      v = v * 16 + d;
+    }
+    out32[i] = (uint8_t)v;
   }
   return true;
 }

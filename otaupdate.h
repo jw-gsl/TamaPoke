@@ -19,6 +19,12 @@
 #define OTA_MANIFEST_URL "https://github.com/jw-gsl/TamaPoke/releases/latest/download/manifest.json"
 #define OTA_URL_PREFIX "https://github.com/jw-gsl/TamaPoke/releases/download/"
 
+// Sprite updates (1.75C): the release carries sprites.txt (file names, sizes, SHA-256).
+// Files that are missing or different on the device are downloaded one by one from
+// this repository at the release's tag, checked, and swapped in atomically.
+#define OTA_SPRITES_URL "https://github.com/jw-gsl/TamaPoke/releases/latest/download/sprites.txt"
+#define OTA_SPRITE_URL_PREFIX "https://raw.githubusercontent.com/jw-gsl/TamaPoke/"
+
 enum OtaState : uint8_t {
   OTA_IDLE,
   OTA_CHECK_PENDING,    // requested; runs on a later loop pass so the screen can say "Checking"
@@ -32,13 +38,16 @@ enum OtaState : uint8_t {
 
 struct OtaInfo {
   OtaState state = OTA_IDLE;
+  bool firmware = false;     // a newer firmware is available / being installed
+  uint16_t files = 0;        // sprite files that need downloading
+  uint8_t phase = 0;         // while installing: 0 = sprites, 1 = firmware
   char remote[16] = "";
   char msg[44] = "";
   uint32_t size = 0, done = 0;
 };
 
 void otaBegin(const char *localVersion);
-void otaRequestCheck();
+void otaRequestCheck();   // checks firmware AND sprites together; INSTALL updates both
 void otaRequestInstall();
 void otaReset();
 // Runs pending blocking work. `tick` is called a few times per second while a

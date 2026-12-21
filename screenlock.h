@@ -2,7 +2,9 @@
 #include <stdint.h>
 
 // PWR / SYS_OUT is active high on the 1.75C. Pure, wrap-safe state machine:
-// only three completed short presses count; single/double/held presses do nothing.
+// three completed short presses toggle the lock (update() returns true); a lone
+// short press is reported once, after the multi-press window, via takeSingle()
+// ("go to the main screen"). Double and held presses do nothing.
 class PwrButton {
  public:
   static constexpr uint32_t DEBOUNCE_MS = 25;
@@ -14,8 +16,11 @@ class PwrButton {
     changed_ = down_ = released_ = now;
     armed_ = !pressed;  // ignore a key already held at initialisation
     count_ = 0;
+    single_ = false;
   }
   constexpr bool active() const { return raw_ || stable_ || count_; }
+  // true once per lone short press (never part of a double/triple)
+  constexpr bool takeSingle() { bool s = single_; single_ = false; return s; }
 
   constexpr bool update(bool pressed, uint32_t now) {
     if (pressed != raw_) { raw_ = pressed; changed_ = now; }
@@ -38,11 +43,14 @@ class PwrButton {
     // A held press cancels the entire sequence, not just this tap.
     if (stable_ && raw_ && now - down_ >= TAP_MS) count_ = 0;
     // Keep a possible next edge alive through its debounce interval.
-    if (!stable_ && !raw_ && count_ && now - released_ > GAP_MS) count_ = 0;
+    if (!stable_ && !raw_ && count_ && now - released_ > GAP_MS) {
+      if (count_ == 1) single_ = true;
+      count_ = 0;
+    }
     return false;
   }
  private:
-  bool raw_ = false, stable_ = false, armed_ = true;
+  bool raw_ = false, stable_ = false, armed_ = true, single_ = false;
   uint8_t count_ = 0;
   uint32_t changed_ = 0, down_ = 0, released_ = 0;
 };

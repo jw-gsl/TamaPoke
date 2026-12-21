@@ -543,7 +543,7 @@ TEST(mood, refleja_el_estado) {
 }
 
 // ---------------------------------------------------------------- pokedex
-TEST(dexreg, bitmap_cubre_1_a_151) {
+TEST(dexreg, bitmap_cubre_1_a_151_y_el_resto) {
   Pet p;
   makePet(p, 4);
   memset(p.dexReg, 0, sizeof(p.dexReg));
@@ -561,9 +561,9 @@ TEST(dexreg, fuera_de_rango_no_esta_registrado) {
   memset(p.dexReg, 0xFF, sizeof(p.dexReg));
   CHECK(!p.isRegistered(0));
   CHECK(!p.isRegistered(-1));
-  CHECK(!p.isRegistered(152));
+  CHECK(!p.isRegistered(DEX_COUNT + 1));
   CHECK(!p.isRegistered(32767));
-  CHECK_EQ(p.registeredCount(), (uint16_t)151);
+  CHECK_EQ(p.registeredCount(), (uint16_t)DEX_COUNT);
 }
 
 TEST(dexreg, linea_incompleta_se_detecta) {
@@ -590,7 +590,7 @@ TEST(egg, el_sorteo_siempre_da_una_especie_valida) {
   for (int i = 0; i < 400; i++) {
     randomSeed(i * 7919 + 1);
     int16_t d = p.pickEggSpecies();
-    CHECK_RANGE(d, (int16_t)1, (int16_t)151);
+    CHECK_RANGE(d, (int16_t)1, (int16_t)DEX_COUNT);
     CHECK_MSG(DEX_TBL[d].rarity != R_EVO, "de un huevo nunca sale una forma evolucionada");
   }
 }
@@ -903,7 +903,7 @@ TEST(offline, el_huevo_eclosiona_en_tu_ausencia) {
   p.setClock(1000u * 86400);
   p.syncClock(1000u * 86400 + 600);  // 10 minutos
   CHECK(!p.isEgg());
-  CHECK_RANGE(p.speciesId, (int16_t)1, (int16_t)151);
+  CHECK_RANGE(p.speciesId, (int16_t)1, (int16_t)DEX_COUNT);
 }
 
 TEST(offline, durmiendo_se_descansa_tambien_apagado) {

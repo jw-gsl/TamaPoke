@@ -8,7 +8,7 @@
 #include <string.h>
 #include <vector>
 
-static const char *LANG_NAME[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT", "JA", "KO", "NL" };
+static const char *LANG_NAME[LANG_COUNT] = { "EN" };
 
 // extrae la firma de los especificadores de printf de una cadena: "%lud" -> "lu"
 static std::vector<std::string> specs(const char *s) {
@@ -39,7 +39,7 @@ static std::string joinSpecs(const std::vector<std::string> &v) {
 // firma esperada de cada cadena con formato, sacada de las llamadas del sketch
 struct ExpectedFmt { StrId id; const char *sig; };
 static const ExpectedFmt EXPECTED[] = {
-  { S_POKEDEX_FMT,     "%u" },
+  { S_POKEDEX_FMT,     "%u,%u" },
   { S_NAME_FMT,        "%s,%s,%u" },
   { S_RELEASE_FMT,     "%s" },
   { S_HITS_FMT,        "%u" },
@@ -183,42 +183,13 @@ TEST(i18n, las_medallas_no_llevan_acentos) {
   gLang = LANG_DEFAULT;
 }
 
-TEST(i18n, el_idioma_se_guarda_y_se_recupera) {
-  mockNvsReset();
-  setLang(LANG_DE);
-  CHECK_EQ((int)gLang, (int)LANG_DE);
-  gLang = LANG_ES;
-  loadLang();
-  CHECK_EQ((int)gLang, (int)LANG_DE);
-  gLang = LANG_DEFAULT;
-}
 
-TEST(i18n, sin_ajuste_guardado_arranca_en_el_idioma_por_defecto) {
+// English-only build: whatever is stored or requested, the language stays English
+TEST(i18n, el_idioma_siempre_es_ingles) {
   mockNvsReset();
-  gLang = LANG_IT;
+  setLang((Lang)5);
+  CHECK_EQ((int)gLang, (int)LANG_EN);
+  gLang = (Lang)3;
   loadLang();
-  CHECK_EQ((int)gLang, (int)LANG_DEFAULT);
-  gLang = LANG_DEFAULT;
-}
-
-TEST(i18n, un_idioma_invalido_en_la_nvs_no_rompe_nada) {
-  mockNvsReset();
-  Preferences p;
-  p.begin("tamapoke", false);
-  p.putUChar("lang", 200);  // valor corrupto
-  p.end();
-  gLang = LANG_ES;
-  loadLang();
-  CHECK_EQ((int)gLang, (int)LANG_DEFAULT);
-  gLang = LANG_DEFAULT;
-}
-
-TEST(i18n, setLang_rechaza_valores_fuera_de_rango) {
-  mockNvsReset();
-  setLang(LANG_FR);
-  setLang((Lang)LANG_COUNT);
-  CHECK_EQ((int)gLang, (int)LANG_FR);
-  setLang((Lang)250);
-  CHECK_EQ((int)gLang, (int)LANG_FR);
-  gLang = LANG_DEFAULT;
+  CHECK_EQ((int)gLang, (int)LANG_EN);
 }

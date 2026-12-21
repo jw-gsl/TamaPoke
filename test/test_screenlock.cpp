@@ -33,6 +33,23 @@ TEST(ScreenLock, SingleDoubleAndHoldHaveNoAction) {
   CHECK(!tap(b, 2200)); CHECK(!tap(b, 2400));
   CHECK(!b.update(false, 2851)); CHECK(!b.active());
 }
+TEST(ScreenLock, LoneShortPressIsReportedOnceAfterTheMultiPressWindow) {
+  B b; b.begin(false, 0);
+  CHECK(!tap(b, 100));
+  CHECK(!b.takeSingle());                 // still inside the 350 ms window: could be a double/triple
+  CHECK(!b.update(false, 100 + 100 + B::DEBOUNCE_MS + B::GAP_MS + 5));
+  CHECK(b.takeSingle());
+  CHECK(!b.takeSingle());                 // consumed
+  // double press: never a single
+  CHECK(!tap(b, 2000)); CHECK(!tap(b, 2200));
+  CHECK(!b.update(false, 2900)); CHECK(!b.takeSingle());
+  // triple press: lock toggle, never a single
+  CHECK(!tap(b, 4000)); CHECK(!tap(b, 4200)); CHECK(tap(b, 4400));
+  CHECK(!b.update(false, 5200)); CHECK(!b.takeSingle());
+  // held press: not a single
+  CHECK(!tap(b, 6000, 700));
+  CHECK(!b.update(false, 7000)); CHECK(!b.takeSingle());
+}
 TEST(ScreenLock, LateAndBoundaryEdges) {
   B b; b.begin(false, 0);
   CHECK(!tap(b, 100)); CHECK(!tap(b, 550)); CHECK(tap(b, 1000));

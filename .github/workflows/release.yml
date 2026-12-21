@@ -1,0 +1,67 @@
+name: Release firmware
+
+# Push a tag like v1.26 to publish a release the devices can update from.
+# Uses only the built-in GITHUB_TOKEN: no secret is stored anywhere.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish (1.75C)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches FW_VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          FW=$(sed -n 's/^#define FW_VERSION "\(.*\)"/\1/p' TamaPoke.ino)
+          TAG="${GITHUB_REF_NAME#v}"
+          echo "tag=$TAG firmware=$FW"
+          [ "$FW" = "$TAG" ] || { echo "Tag v$TAG does not match FW_VERSION $FW"; exit 1; }
+
+      - name: Run the host tests
+        run: ./test/run_tests.sh
+
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core
+        run: |
+          arduino-cli config init --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.10
+
+      - name: Install libraries
+        run: arduino-cli lib install "GFX Library for Arduino" SensorLib XPowersLib
+
+      - name: Build
+        run: tools/build_175c.sh --out "$RUNNER_TEMP/out"
+
+      - name: Make the release files
+        run: |
+          mkdir release
+          BIN=$(ls "$RUNNER_TEMP"/out/*.ino.bin | grep -v -e bootloader -e merged | head -1)
+          cp "$BIN" release/TamaPoke-175c.bin
+          VER="${GITHUB_REF_NAME#v}"
+          SIZE=$(wc -c < release/TamaPoke-175c.bin)
+          SHA=$(sha256sum release/TamaPoke-175c.bin | cut -d' ' -f1)
+          cat > release/manifest.json <<EOF
+          {"version":"$VER","board":"175c","size":$SIZE,"sha256":"$SHA","url":"https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/TamaPoke-175c.bin"}
+          EOF
+          sed -i 's/^ *//' release/manifest.json
+          cat release/manifest.json
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/TamaPoke-175c.bin
+            release/manifest.json
+          generate_release_notes: true

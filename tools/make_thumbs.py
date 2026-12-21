@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera /mons/thumbs.bin: miniaturas 40x40 de los 151 para la galeria.
+"""Genera /mons/thumbs.bin: miniaturas 40x40 para la galeria (todas las pNNN.bin que existan).
 
 Se derivan del frame frontal (Idle, frame 0) de los sprites PMD ya empaquetados
 (tools/sdcard/mons/pNNN.bin, formato TPK2) -> miniaturas legales (CC BY-NC), mismo
@@ -7,7 +7,7 @@ estilo que la pantalla principal. Formato TPTH (little-endian):
 
   char[4] "TPTH"
   uint16  count
-  uint32  offset[count]    (desde el inicio del archivo, 1-based: offset[0]=dex 1)
+  uint32  offset[count]    (desde el inicio del archivo; offset[0]=dex 1; 0 = sin miniatura)
   blobs:  u8 w, u8 h, u8 palCount, u16 pal[palCount], u8 data[w*h] (0xFF transp.)
 
   python3 tools/make_thumbs.py
@@ -17,6 +17,7 @@ import struct
 
 DIR = os.path.join(os.path.dirname(__file__), 'sdcard', 'mons')
 CELL = 40
+MAX_DEX = 386  # numeros reales de la Pokedex nacional
 
 
 def read_pmd_idle_frame0(path):
@@ -62,9 +63,11 @@ def shrink(w, h, pal, data):
 
 
 def main():
-    blobs = []
-    for dex in range(1, 152):
+    blobs = {}
+    for dex in range(1, MAX_DEX + 1):
         path = os.path.join(DIR, f'p{dex:03d}.bin')
+        if not os.path.exists(path):
+            continue  # hueco (p. ej. gen 2): offset 0
         w, h, pal, data = read_pmd_idle_frame0(path)
         nw, nh, npal, ndata = shrink(w, h, pal, data)
         if len(npal) > 255:
@@ -72,21 +75,24 @@ def main():
         blob = struct.pack('<3B', nw, nh, len(npal))
         blob += struct.pack(f'<{len(npal)}H', *npal)
         blob += ndata
-        blobs.append(blob)
+        blobs[dex] = blob
 
-    head = 4 + 2 + 4 * 151
+    head = 4 + 2 + 4 * MAX_DEX
     offsets, pos = [], head
-    for b in blobs:
-        offsets.append(pos)
-        pos += len(b)
+    for dex in range(1, MAX_DEX + 1):
+        if dex in blobs:
+            offsets.append(pos)
+            pos += len(blobs[dex])
+        else:
+            offsets.append(0)
 
     out = os.path.join(DIR, 'thumbs.bin')
     with open(out, 'wb') as f:
         f.write(b'TPTH')
-        f.write(struct.pack('<H', 151))
-        f.write(struct.pack('<151I', *offsets))
-        for b in blobs:
-            f.write(b)
+        f.write(struct.pack('<H', MAX_DEX))
+        f.write(struct.pack(f'<{MAX_DEX}I', *offsets))
+        for dex in sorted(blobs):
+            f.write(blobs[dex])
     print(f"guardado {out}: {pos / 1024:.0f} KB, {len(blobs)} miniaturas")
 
 

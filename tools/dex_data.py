@@ -27,6 +27,8 @@ TYPE_ACCENTS = {
     'roca':      '#93803d',
     'fantasma':  '#6a5a9e',
     'dragon':    '#5a52c4',
+    'siniestro': '#5a4a42',
+    'acero':     '#8a96a8',
 }
 
 # num, slug, display, tipo, evolucionaA, nivel

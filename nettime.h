@@ -10,6 +10,8 @@ void netTimeSetSsid(const String &ssid);
 void netTimeSetPass(const String &pass);
 void netTimeClear();
 String netTimeSsid();  // empty if unset; never returns the password
+// For the on-device updater / setup page only (never printed or sent over serial).
+bool netTimeCredentials(String &ssid, String &pass);
 
 // Connect, SNTP, set the software (and PCF, if present) clock via rtcSetEpoch.
 // Turns the radio off afterwards. Returns true only if a plausible epoch was

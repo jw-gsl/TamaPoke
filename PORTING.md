@@ -85,13 +85,14 @@ app and LittleFS offsets from the same file.
 | `nvs` (pet save, settings) | `0x9000` | 20 KB |
 | `otadata` / boot_app0 | `0xe000` | 8 KB |
 | `app0` | `0x10000` | 3 MB (same budget as the original scheme) |
-| `storage` (LittleFS sprites) | `0x310000` | 28.875 MB |
+| `app1` (OTA slot, idle copy) | `0x210000` | 2 MB |
+| `storage` (LittleFS sprites) | `0x410000` | 27.875 MB |
 | `coredump` | `0x1FF0000` | 64 KB |
 
 **App-only update** (keeps the pet, settings and sprites): write only
 `TamaPoke.ino.bin` at `0x10000`, e.g.
 `esptool --chip esp32s3 --port <port> --baud 921600 write-flash 0x10000 TamaPoke.ino.bin`.
-Don't use `--erase-flash`, and don't write `0x9000` (NVS) or `0x310000`
+Don't use `--erase-flash`, and don't write `0x9000` (NVS) or `0x410000`
 (LittleFS). `flash_175c.sh --fw-only` also rewrites the bootloader and
 partition table, which is harmless when they're unchanged but isn't app-only.
 

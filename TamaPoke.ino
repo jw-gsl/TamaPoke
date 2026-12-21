@@ -34,7 +34,6 @@
 #define TP_SDA IIC_SDA
 #define TP_SCL IIC_SCL
 #endif
-#include <U8g2lib.h>  // fuentes CJK (japones); ver applyLangFont()
 #include <esp_sleep.h>
 #include <driver/gpio.h>
 #include "species.h"
@@ -45,6 +44,8 @@
 #include "batcurve.h"
 #include "nettime.h"
 #include "bttime.h"
+#include "wifisetup.h"
+#include "otaupdate.h"
 #include "clockzone.h"
 #include "i18n.h"
 #include "audio.h"
@@ -57,7 +58,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "1.25"
+#define FW_VERSION "1.26"
 
 #if defined(BOARD_GUITION_4848S040)
 // ST7701S: la secuencia de init viaja por SPI de 3 hilos y los pixels por el
@@ -179,8 +180,28 @@ PmdMon galleryPmd;  // sprite grande de la vista detalle de la galeria (PMD/TPK2
 
 // galeria pokedex
 bool galleryOpen = false;
+bool starterGrid = false;     // eleccion de especie: la rejilla de la pokedex elige cualquiera (GALLERY_N)
+bool settingsOpen = false;    // pantalla de ajustes (desde la pantalla de hora)
+bool helpOpen = false;        // guia "how to play" (desde ajustes)
+bool wifiOpen = false;        // configuracion de Wi-Fi desde el movil (ajustes)
+bool updateOpen = false;      // actualizacion por Wi-Fi (ajustes)
+int helpPage = 0;
+#define HELP_PAGES 6  // paginas de la guia (ver HELP[] mas abajo; comprobado con static_assert)
 bool galleryDirty = false;
-int galleryPage = 0;        // 10 paginas de 16
+// rejilla de 4 columnas con scroll vertical continuo (arrastre + inercia)
+#define GAL_X (73 + UI_DX)
+#define GAL_CELL 80
+#define GAL_COLS 4
+#define GAL_VIEW_TOP 72      // la cabecera ocupa y < 72
+#define GAL_VIEW_BOT 440
+#define GAL_ROWS ((GALLERY_N + GAL_COLS - 1) / GAL_COLS)
+float galleryScroll = 0;     // px desplazados desde la primera fila
+float galleryScroll0 = 0;    // scroll al empezar el arrastre
+float galleryVel = 0;        // px/s de inercia al soltar
+uint32_t galleryStepMs = 0;
+bool galleryDragged = false; // este gesto fue un arrastre: no es toque ni deslizar
+int16_t galleryLastY = 0;
+uint32_t galleryLastMs = 0;
 int16_t galleryDetail = 0;  // dex en vista detalle, 0 = rejilla
 
 bool screenOff = false;       // original 1.75: single PWR; 1.75C: triple-press lock
@@ -256,26 +277,19 @@ static const uint16_t STARS[][2] = { {120,140},{330,120},{370,210},{95,230},{280
 
 bool wasPressed = false;
 // eleccion de inicial (primera partida): Bulbasaur / Charmander / Squirtle, 3 filas
-static const int16_t STARTER_DEX[3] = { 1, 4, 7 };
-#define STARTER_ROW_Y 110
+static const int16_t STARTER_DEX[4] = { 25, 1, 4, 7 };  // Pikachu, Bulbasaur, Charmander, Squirtle
+#define STARTER_ROW_Y 88
 #define STARTER_ROW_H 70
-#define STARTER_ROW_GAP 8
+#define STARTER_ROW_GAP 4
 
 // pildoras de idioma centradas en y; rellena la activa
 #define LANG_PILL_Y 296
 #define LANG_PILL_H 30
-#define LANG_PILL_X (336 + UI_DX)          // pildora de idioma (cicla LANG_COUNT al tocar)
-#define LANG_PILL_W 96
-#define SND_PILL_X (34 + UI_DX)          // pildora de sonido (cicla alto, medio, bajo y apagado)
+#define SND_PILL_X (CX - 108)          // pildora de sonido (cicla alto, medio, bajo y apagado)
 #define SND_PILL_W 96
-#define BRI_PILL_X (183 + UI_DX)         // pildora de brillo, centrada (cicla los niveles al tocar)
+#define BRI_PILL_X (CX + 8)         // pildora de brillo, centrada (cicla los niveles al tocar)
 #define BRI_PILL_W 100
-static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT", "JA", "KO", "NL" };
 
-#define STARTER_LANG_W 140
-#define STARTER_LANG_H 44
-#define STARTER_LANG_X (163 + UI_DX)    // pildora de idioma de la eleccion de inicial, centrada
-#define STARTER_LANG_Y 342
 // boton-CTA de evolucion (centrado, mitad de pantalla)
 #define EVO_BTN_W 256
 #define EVO_BTN_H 64
@@ -383,6 +397,8 @@ inline void flushUI() { gfx->flush(); }
 #endif
 
 void startTimePairing();  // 1.75C BOOT long press uses this; defined with the time-sync helpers
+void otaTick();
+void goHome();  // PWR click: close every overlay and return to the main screen
 
 #if BOARD_AMOLED_175C
 // BOOT double / long press. Double is still free (a resync hook can go here later).
@@ -412,7 +428,13 @@ void pollBootButton() {
 // Poll every loop (not the old 250 ms PMU poll, which misses quick presses).
 void pollPwrButton() {
 #if BOARD_AMOLED_175C
-  if (!pwrButton.update(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis())) return;
+  if (!pwrButton.update(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis())) {
+    if (pwrButton.takeSingle() && !screenLock.locked()) {  // one click: back to the main screen
+      Serial.println("PWR click: home");
+      goHome();
+    }
+    return;
+  }
   bool locked = screenLock.toggle();
   // Discard both a partly-entered BOOT gesture and a finger already on the glass.
   bootButton.begin(digitalRead(BOOT_BUTTON_PIN) == LOW, millis());
@@ -497,6 +519,10 @@ void requestTimeResync() {
     timeSyncNotice("Already syncing time", "already running", 1200);
     return;
   }
+  if (wifiSetupActive() || otaBusy()) {
+    timeSyncNotice("Busy", "Wi-Fi setup or update running", 1500);
+    return;
+  }
   pairingFeedback = false;
   syncBleFallback = true;
   manualSyncBleCount = btTimeAppliedCount();
@@ -508,8 +534,8 @@ void requestTimeResync() {
 
 // BTPAIR: 120 s pairing window, existing bonds kept.
 void startTimePairing() {
-  if (netTimeBusy()) {  // Wi-Fi and BLE never run together
-    timeSyncNotice("Busy", "Wi-Fi time sync running, try again in a moment", 1500);
+  if (netTimeBusy() || wifiSetupActive() || otaBusy()) {  // Wi-Fi and BLE never run together
+    timeSyncNotice("Busy", "Wi-Fi in use, try again in a moment", 1500);
     return;
   }
   manualSyncState = SYNC_IDLE;
@@ -614,6 +640,7 @@ void setup() {
   // y nadie lo vacia) -> con timeout 0 los mensajes se descartan
   Serial.setTxTimeoutMs(0);
   Serial.printf("TamaPoke fw v%s (%s)\n", FW_VERSION, BOARD_NAME);
+  otaBegin(FW_VERSION);
   Serial.printf("Timezone %s, selftest=%s\n",
                 clockZoneName()[0] ? clockZoneName() : "(none, UTC pass-through)",
                 clockZoneSelfTest() ? "PASS" : "FAIL");
@@ -786,6 +813,15 @@ void loop() {
 #endif
   btTimePoll();
   pollManualTimeSync();
+  wifiSetupPoll();
+  otaPoll(otaTick);
+  {  // actualizacion instalada: reinicia para arrancar con el firmware nuevo
+    static uint32_t doneAt = 0;
+    if (otaInfo().state == OTA_DONE) {
+      if (!doneAt) doneAt = millis();
+      else if (millis() - doneAt > 3000) { pet.flushSave(); delay(100); ESP.restart(); }
+    }
+  }
   now = millis();  // un NTP manual puede haber esperado (con timeouts acotados)
   ensureMon();
 #if BOARD_AMOLED_175C
@@ -934,7 +970,7 @@ void idleWait(PowerCtx c) {
   // debounce/releases/the next-click window.
   controlsBusy = pwrButton.active() || (!locked && bootButton.active());
 #endif
-  bool syncBusy = manualSyncState != SYNC_IDLE || btTimeBusy();
+  bool syncBusy = manualSyncState != SYNC_IDLE || btTimeBusy() || wifiSetupActive() || otaBusy();
   if (!controlsBusy && !syncBusy && lightSleepAllowed(c) && millis() - lastRender >= 100 && !audioBusy()) {
     c.usb = usbPresentNow();
     if (!lightSleepAllowed(c)) { delay(idleDelayMs(c)); return; }
@@ -1036,7 +1072,7 @@ void handleSerial() {
                   (unsigned long)pet.ageMinutes, clockZoneSelfTest() ? "PASS" : "FAIL", FW_VERSION);
     Serial.println("DONE");
   } else if (line == "GAL") {
-    galleryOpen = !galleryOpen;
+    if (galleryOpen) closeGallery(); else openGallery(false);
     galleryDetail = 0;
     galleryDirty = true;
     if (!galleryOpen) galleryPmd.unload();
@@ -1080,8 +1116,8 @@ void handleSerial() {
     delay(100);
     ESP.restart();
   } else if (line == "REG") {
-    Serial.printf("pokedex %u/151:", pet.registeredCount());
-    for (int i = 1; i <= 151; i++)
+    Serial.printf("pokedex %u/%u:", pet.registeredCount(), (unsigned)GALLERY_N);
+    for (int i = 1; i <= DEX_COUNT; i++)
       if (pet.isRegistered(i)) Serial.printf(" %d", i);
     Serial.println();
     Serial.println("DONE");
@@ -1283,11 +1319,13 @@ void handleTouch() {
     swallowGesture = (dimStage > 0) || screenOff;  // si estaba a oscuras, solo despierta
     screenOff = false;
     wakeUI();
+    if (galleryOpen && !swallowGesture) galleryTouchStart(y);
   } else if (pressed) {  // sigue apoyado
     tXl = x;
     tYl = y;
+    if (galleryOpen && !swallowGesture) galleryTouchMove(x, y);
     // pulsacion larga sin moverse sobre el bicho -> dialogo de soltar
-    if (!holdFired && !swallowGesture && !galleryOpen && !cardOpen && !kbOpen && !clockOpen && millis() - tStart > 3000 &&
+    if (!holdFired && !swallowGesture && !galleryOpen && !cardOpen && !kbOpen && !clockOpen && !settingsOpen && !helpOpen && !wifiOpen && !updateOpen && millis() - tStart > 3000 &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && inPetZone(tX0, tY0) &&
         !pet.isEgg() && !confirmUntil && !pet.ceremony) {
       confirmUntil = millis() + 10000;
@@ -1297,7 +1335,10 @@ void handleTouch() {
     wakeUI();
     int dx = tXl - tX0, dy = tYl - tY0;
     uint32_t dt = millis() - tStart;
-    if (!holdFired && !swallowGesture) {
+    if (galleryOpen && galleryDragged) {  // fue un arrastre de scroll: ni toque ni deslizar
+      galleryTouchEnd();
+      galleryDragged = false;
+    } else if (!holdFired && !swallowGesture) {
       if (abs(dx) > 80 && abs(dy) < 70 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
       else if (abs(dy) > 80 && abs(dx) < 70 && dt < 800) onSwipeV(dy > 0 ? 1 : -1);
       else if (dt < 1500 && abs(dx) < 40 && abs(dy) < 40) onTap(tX0, tY0);
@@ -1308,10 +1349,123 @@ void handleTouch() {
 
 // deslizar vertical: abre/cierra la ficha del bicho
 void openClock();  // prototipo
+void renderSettings();  // prototipo
+void renderHelp();      // prototipo
+void renderWifi();      // prototipo
+void wifiTap(int16_t x, int16_t y);  // prototipo
+void renderUpdate();    // prototipo
+void updateTap(int16_t x, int16_t y);  // prototipo
+void otaTick();         // repinta durante la descarga
+void helpTap(int16_t x, int16_t y);  // prototipo
+void settingsTap(int16_t x, int16_t y);  // prototipo
+
+static float galleryMaxScroll() {
+  float m = (float)GAL_ROWS * GAL_CELL - (GAL_VIEW_BOT - GAL_VIEW_TOP);
+  return m < 0 ? 0 : m;
+}
+static void galleryClamp() {
+  if (galleryScroll < 0) { galleryScroll = 0; galleryVel = 0; }
+  float m = galleryMaxScroll();
+  if (galleryScroll > m) { galleryScroll = m; galleryVel = 0; }
+}
+// abre la rejilla: centrada en la especie actual (o al principio al elegir huevo)
+static void openGallery(bool pick) {
+  galleryOpen = true;
+  galleryDetail = 0;
+  galleryVel = 0;
+  galleryDragged = false;
+  galleryScroll = 0;
+  if (!pick && pet.speciesId >= 1) {
+    for (int i = 0; i < GALLERY_N; i++)
+      if (GALLERY_DEX[i] == pet.speciesId) {
+        galleryScroll = (float)(i / GAL_COLS) * GAL_CELL - (GAL_VIEW_BOT - GAL_VIEW_TOP) / 2 + GAL_CELL / 2;
+        break;
+      }
+  }
+  galleryClamp();
+  galleryDirty = true;
+}
+static void closeGallery() {
+  galleryOpen = false;
+  starterGrid = false;
+  galleryDetail = 0;
+  galleryVel = 0;
+  galleryPmd.unload();
+}
+// arrastre con el dedo (llamado desde handleTouch mientras esta apoyado)
+static void galleryTouchStart(int16_t y) {
+  galleryScroll0 = galleryScroll;
+  galleryVel = 0;
+  galleryDragged = false;
+  galleryLastY = y;
+  galleryLastMs = millis();
+}
+static void galleryTouchMove(int16_t x, int16_t y) {
+  if (galleryDetail) return;
+  int dy = y - tY0;
+  if (!galleryDragged && abs(dy) > 10 && abs(dy) > abs(x - tX0)) galleryDragged = true;
+  if (!galleryDragged) return;
+  uint32_t now = millis();
+  if (now > galleryLastMs) {  // velocidad suavizada del scroll (contenido sigue al dedo)
+    float v = -(float)(y - galleryLastY) * 1000.0f / (float)(now - galleryLastMs);
+    galleryVel = galleryVel * 0.6f + v * 0.4f;
+  }
+  galleryLastY = y;
+  galleryLastMs = now;
+  galleryScroll = galleryScroll0 - dy;
+  float m = galleryMaxScroll();
+  if (galleryScroll < 0) galleryScroll = 0;
+  if (galleryScroll > m) galleryScroll = m;
+  galleryDirty = true;
+}
+static void galleryTouchEnd() {
+  if (millis() - galleryLastMs > 80) galleryVel = 0;  // parado antes de soltar: sin inercia
+  if (fabsf(galleryVel) < 120) galleryVel = 0;
+  galleryStepMs = millis();
+}
+
+// la eleccion de inicial se ve solo si no hay ajustes/guia/wifi/update encima
+static bool starterShown() {
+  return pet.awaitingStarter() && !starterGrid && !settingsOpen && !helpOpen && !wifiOpen && !updateOpen;
+}
+
+// PWR click: cierra todo lo que este abierto y vuelve a la pantalla principal
+void goHome() {
+  wakeUI();
+  if (pet.awaitingStarter()) {  // la eleccion de inicial no se puede saltar; cierra rejilla y ajustes
+    if (starterGrid) closeGallery();
+    wifiSetupStop();
+    wifiOpen = false;
+    if (!otaBusy()) { updateOpen = false; otaReset(); }
+    helpOpen = settingsOpen = false;
+    return;
+  }
+  if (galleryOpen) closeGallery();
+  wifiSetupStop();
+  wifiOpen = false;
+  if (!otaBusy()) { updateOpen = false; otaReset(); }
+  helpOpen = settingsOpen = clockOpen = kbOpen = cardOpen = false;
+  gameOpen = false;
+  if (sackOpen) leaveSack();
+  feedMenuUntil = 0;
+  confirmUntil = 0;
+}
 
 void onSwipeV(int dir) {
+  if (galleryOpen) {  // en la rejilla el vertical es scroll (lo gestiona el arrastre); en detalle, volver
+    if (galleryDetail) {
+      galleryDetail = 0;
+      galleryPmd.unload();
+      galleryDirty = true;
+    }
+    return;
+  }
+  if (wifiOpen) { wifiSetupStop(); wifiOpen = false; return; }
+  if (updateOpen) { if (!otaBusy()) { updateOpen = false; otaReset(); } return; }
+  if (helpOpen) { helpOpen = false; return; }  // la guia vuelve a ajustes
   if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
   if (gameOpen || galleryOpen || kbOpen || sackOpen || pet.ceremony) return;
+  if (settingsOpen) { settingsOpen = false; return; }
   if (clockOpen) { clockOpen = false; return; }
   if (cardOpen) {
     if (dir < 0) cardOpen = false;  // arriba cierra la ficha
@@ -1327,20 +1481,21 @@ void onSwipeV(int dir) {
 
 // deslizar: dir +1 = hacia la derecha
 void onSwipe(int dir) {
-  if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
-  if (gameOpen || kbOpen || clockOpen) return;
+  if (starterShown()) return;  // bloqueado durante la eleccion de inicial
+  if (wifiOpen || updateOpen) return;
+  if (helpOpen) {  // guia: deslizar cambia de pagina; izquierda avanza
+    int np = helpPage - dir;
+    if (np >= 0 && np < HELP_PAGES) helpPage = np;
+    return;
+  }
+  if (gameOpen || kbOpen || clockOpen || settingsOpen) return;
   if (cardOpen) {  // dentro de la ficha: cambiar entre las 4 paginas
     int p = (int)cardPage + (dir > 0 ? -1 : 1);  // izquierda avanza
     cardPage = p < 0 ? 0 : (p > 3 ? 3 : p);
     return;
   }
   if (!galleryOpen) {
-    if (!pet.ceremony && !confirmUntil) {
-      galleryOpen = true;
-      galleryPage = 0;
-      galleryDetail = 0;
-      galleryDirty = true;
-    }
+    if (!pet.ceremony && !confirmUntil) openGallery(false);
     return;
   }
   if (galleryDetail) {  // en detalle: volver a la rejilla
@@ -1349,30 +1504,24 @@ void onSwipe(int dir) {
     galleryDirty = true;
     return;
   }
-  int np = galleryPage - dir;  // deslizar a la izquierda avanza pagina
-  if (np < 0) {                // retroceder desde la primera = salir
-    galleryOpen = false;
-    galleryPmd.unload();
-    return;
-  }
-  if (np > 9) np = 9;
-  if (np != galleryPage) {
-    galleryPage = np;
-    galleryDirty = true;
-  }
+  closeGallery();  // deslizar de lado cierra la pokedex (el vertical hace scroll)
 }
 
 void onTap(int16_t x, int16_t y) {
   // Serial.printf("TOUCH %d %d\n", x, y);  // diagnostico (silenciado: satura el log)
-  if (pet.awaitingStarter()) {  // primera partida: elegir inicial
-    if (y >= STARTER_LANG_Y - 4 && y <= STARTER_LANG_Y + STARTER_LANG_H + 24 &&
-        x >= STARTER_LANG_X - 24 && x < STARTER_LANG_X + STARTER_LANG_W + 24) {  // zona de toque mas ancha que el dibujo  // pildora de idioma bajo las tres filas
-      setLang((Lang)((gLang + 1) % LANG_COUNT));
-      applyLangFont();
+  if (starterShown()) {  // primera partida: elegir inicial
+    if (y >= 384 && y <= 428 && x >= CX - 122 && x <= CX - 6) {  // "ALL": rejilla completa
+      starterGrid = true;
+      openGallery(true);
       sfxPlay(SFX_TAP);
       return;
     }
-    for (int i = 0; i < 3; i++) {
+    if (y >= 384 && y <= 428 && x >= CX + 6 && x <= CX + 122) {  // ajustes (WIFI, dificultad, guia...)
+      settingsOpen = true;
+      sfxPlay(SFX_TAP);
+      return;
+    }
+    for (int i = 0; i < 4; i++) {
       int ry = STARTER_ROW_Y + i * (STARTER_ROW_H + STARTER_ROW_GAP);
       if (x >= 70 + UI_DX && x <= 396 + UI_DX && y >= ry && y <= ry + STARTER_ROW_H) {
         pet.chooseStarter(STARTER_DEX[i]);
@@ -1384,6 +1533,22 @@ void onTap(int16_t x, int16_t y) {
   }
   if (galleryOpen) {
     galleryTap(x, y);
+    return;
+  }
+  if (wifiOpen) {
+    wifiTap(x, y);
+    return;
+  }
+  if (updateOpen) {
+    updateTap(x, y);
+    return;
+  }
+  if (helpOpen) {
+    helpTap(x, y);
+    return;
+  }
+  if (settingsOpen) {
+    settingsTap(x, y);
     return;
   }
   if (kbOpen) {
@@ -1608,18 +1773,6 @@ static inline void fillBackdrop(uint16_t colour) {
 #endif
 }
 
-// pildora de idioma: cicla los idiomas al tocar (ajustes y eleccion de inicial)
-static void drawLangPill(int x, int y, int w = LANG_PILL_W, int h = LANG_PILL_H) {
-  gfx->fillRoundRect(x, y, w, h, 8, UI_WHITE);
-  gfx->drawRoundRect(x, y, w, h, 8, UI_INK);
-  char lp[10];
-  snprintf(lp, sizeof(lp), "%s >", LANG_CODES[gLang]);
-  gfx->setTextColor(UI_INK);
-  setSize(2);
-  setCur(x + (w - textW(lp, 2)) / 2, y + (h - 14) / 2);
-  printT(lp);
-}
-
 void renderStarterSelect() {
   gfx->fillScreen(RGB565_BLACK);
   fillBackdrop(UI_BG_DAY);
@@ -1628,7 +1781,7 @@ void renderStarterSelect() {
   setSize(2);
   setCur(centerX(t, 2), 68);
   printT(t);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     int16_t d = STARTER_DEX[i];
     const DexEntry &de = DEX_TBL[d];
     int ry = STARTER_ROW_Y + i * (STARTER_ROW_H + STARTER_ROW_GAP);
@@ -1641,7 +1794,16 @@ void renderStarterSelect() {
     setCur(178 + UI_DX, ry + 24);
     printT(dexName(d));
   }
-  drawLangPill(STARTER_LANG_X, STARTER_LANG_Y, STARTER_LANG_W, STARTER_LANG_H);
+  gfx->fillRoundRect(CX - 122, 386, 116, 40, 12, UI_INK);
+  gfx->fillRoundRect(CX + 6, 386, 116, 40, 12, UI_INK);
+  gfx->setTextColor(UI_BG_DAY);
+  setSize(2);
+  char allLbl[12];
+  snprintf(allLbl, sizeof(allLbl), "ALL %u", (unsigned)GALLERY_N);
+  setCur(CX - 64 - textW(allLbl, 2) / 2, 397);
+  printT(allLbl);
+  setCur(CX + 64 - textW("SETTINGS", 2) / 2, 397);
+  printT("SETTINGS");
   flushUI();
 }
 
@@ -1711,22 +1873,8 @@ void setCur(int x, int y) {
 // U8g2 (que anclan en la linea base). Asi setCur() puede seguir tratando la Y
 // como "arriba" sea cual sea la fuente, sin constantes magicas por fuente.
 void applyLangFont() {
-  gCjkFont = LANG_IS_CJK(gLang);
-  if (!gCjkFont) {
-    gfx->setFont();            // 5x7 clasica, CP437: la Y ya es el borde superior
-    gfx->setUTF8Print(false);
-    gFontAscent = 0;
-    return;
-  }
-  gfx->setFont((gLang == LANG_KO) ? CJK_FONT_KO : CJK_FONT_JA);
-  gfx->setUTF8Print(true);     // las cadenas CJK son UTF-8 multibyte
-  int16_t x1, y1;
-  uint16_t w, h;
-  uint8_t antes = gTextSize;
-  gfx->setTextSize(1);
-  gfx->getTextBounds("A", 0, 0, &x1, &y1, &w, &h);
-  gFontAscent = -y1;           // y1 negativo: subir desde la linea base
-  gfx->setTextSize(antes);
+  gfx->setFont();            // 5x7 clasica, CP437: la Y ya es el borde superior
+  gFontAscent = 0;
 }
 
 // ---------- medida de texto (preparado para fuentes CJK) ----------
@@ -1770,26 +1918,37 @@ void printT(const char *s) {
 // Pantallas que solo cambian con un toque (o con un dato que cambia muy de vez en cuando):
 // mientras su "clave" no cambie no se repintan ni se vuelcan por QSPI.
 static bool staticScreen() {
-  if (pet.awaitingStarter()) return true;
+  if (starterShown()) return true;
   if (galleryOpen || gameOpen || sackOpen) return false;  // la galeria gestiona su propio repintado
-  if (kbOpen || clockOpen) return true;
+  if (kbOpen || clockOpen || settingsOpen || helpOpen || wifiOpen || updateOpen) return true;
   return cardOpen && cardPage != 0;  // la pagina 0 tiene el retrato animado
 }
 static uint32_t mixKey(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 static uint32_t screenKey() {
   uint32_t h = 2166136261u;
-  h = mixKey(h, pet.awaitingStarter() ? 1 : kbOpen ? 2 : clockOpen ? 3 : 4 + cardPage);
+  h = mixKey(h, starterShown() ? 1 : kbOpen ? 2 : clockOpen ? 3 : wifiOpen ? 32 : updateOpen ? 33 : helpOpen ? 31 : settingsOpen ? 30 : 4 + cardPage);
   h = mixKey(h, sdEpoch);
-  if (pet.awaitingStarter()) h = mixKey(h, gLang);  // la pildora de idioma cambia la pantalla
   if (kbOpen) {
     h = mixKey(h, nameLen);
     for (int i = 0; i < nameLen; i++) h = mixKey(h, (uint8_t)nameBuf[i]);
+  } else if (wifiOpen) {
+    h = mixKey(h, wifiSetupState());
+    h = mixKey(h, strlen(wifiSetupLastSsid()));
+  } else if (updateOpen) {
+    const OtaInfo &o = otaInfo();
+    h = mixKey(h, o.state);
+    h = mixKey(h, o.size ? (uint32_t)((uint64_t)o.done * 100 / o.size) : 0);
+    h = mixKey(h, strlen(o.msg));
+  } else if (helpOpen) {
+    h = mixKey(h, helpPage);
+  } else if (settingsOpen) {
+    h = mixKey(h, pet.difficulty);
+    h = mixKey(h, pet.chooseEgg);
   } else if (clockOpen) {
     h = mixKey(h, clockH * 60 + clockM);
     h = mixKey(h, audioEnabled());
     h = mixKey(h, audioVolume());
     h = mixKey(h, userDim);
-    h = mixKey(h, gLang);
     h = mixKey(h, batGaugeKey(batPercent(), batCharging()));  // repaint when the gauge changes
   } else if (cardOpen) {
     for (uint32_t v : { (uint32_t)pet.speciesId, (uint32_t)pet.shiny, (uint32_t)pet.ageMinutes, (uint32_t)pet.streak,
@@ -1797,7 +1956,7 @@ static uint32_t screenKey() {
                         (uint32_t)pet.trAtk, (uint32_t)pet.trDef, (uint32_t)pet.trSpe, (uint32_t)pet.geneAtk,
                         (uint32_t)pet.geneDef, (uint32_t)pet.geneSpe, (uint32_t)pet.careMistakes,
                         (uint32_t)pet.fullness, (uint32_t)pet.joy, (uint32_t)pet.energy, (uint32_t)pet.hygiene,
-                        (uint32_t)pet.berryKnown, (uint32_t)pet.strHi, (uint32_t)gLang })
+                        (uint32_t)pet.berryKnown, (uint32_t)pet.strHi })
       h = mixKey(h, v);
     for (const char *c = pet.nick; *c; c++) h = mixKey(h, (uint8_t)*c);
   }
@@ -1824,7 +1983,7 @@ bool render() {
   } else {
     screenKeyValid = false;
   }
-  if (pet.awaitingStarter()) {  // primera partida: elegir inicial (prioridad total)
+  if (starterShown()) {  // primera partida: elegir inicial (prioridad total)
     renderStarterSelect();
     return true;
   }
@@ -1842,6 +2001,22 @@ bool render() {
   }
   if (kbOpen) {
     renderKeyboard();
+    return true;
+  }
+  if (wifiOpen) {
+    renderWifi();
+    return true;
+  }
+  if (updateOpen) {
+    renderUpdate();
+    return true;
+  }
+  if (helpOpen) {
+    renderHelp();
+    return true;
+  }
+  if (settingsOpen) {
+    renderSettings();
     return true;
   }
   if (clockOpen) {
@@ -1885,7 +2060,7 @@ bool render() {
       printT(rar);
     }
     char reg[24];
-    snprintf(reg, sizeof(reg), T(S_POKEDEX_FMT), pet.registeredCount());
+    snprintf(reg, sizeof(reg), T(S_POKEDEX_FMT), pet.registeredCount(), (unsigned)GALLERY_N);
     gfx->fillRect(0, 312, LCD_WIDTH, LCD_HEIGHT - 312, gNight ? UI_BG_NIGHT : UI_BG_DAY);
     gfx->setTextColor(inkColor());
     setSize(2);
@@ -2446,8 +2621,6 @@ void renderClock() {
     drawLevelBars(BRI_PILL_X + 52, BRIGHT_LEVELS - userDim);
   }
 
-  drawLangPill(LANG_PILL_X, LANG_PILL_Y);
-
   gfx->fillRoundRect(133 + UI_DX, 340, 200, 48, 14, UI_BAR_OK);
   gfx->setTextColor(UI_BG_DAY);
   setSize(3);
@@ -2459,13 +2632,405 @@ void renderClock() {
   setCur(centerX(T(S_CLOCK_CANCEL), 2), 410);
   printT(T(S_CLOCK_CANCEL));
 
-  // version del firmware (discreta, abajo del todo)
+  // acceso a ajustes (abajo del todo)
+  gfx->drawRoundRect(CX - 70, 424, 140, 28, 10, UI_INK);
+  gfx->setTextColor(UI_INK);
+  setSize(2);
+  setCur(centerX("SETTINGS", 2), 430);
+  printT("SETTINGS");
+  flushUI();
+}
+
+// ---------- ajustes: eleccion de huevo + dificultad ----------
+#define SET_ROW_X (70 + UI_DX)
+#define SET_ROW_W 326
+#define SET_ROW_H 44
+static int setRowY(int i) { return 74 + i * 52; }
+#if BOARD_AMOLED_175C
+#define SET_ROWS 5   // + WIFI y UPDATE (necesitan los dos slots de app de la 1.75C)
+#else
+#define SET_ROWS 3
+#endif
+
+static void drawSettingsRow(int i, const char *label, const char *value) {
+  int ry = setRowY(i);
+  gfx->fillRoundRect(SET_ROW_X, ry, SET_ROW_W, SET_ROW_H, 14, UI_WHITE);
+  gfx->drawRoundRect(SET_ROW_X, ry, SET_ROW_W, SET_ROW_H, 14, UI_INK);
+  setSize(2);
+  gfx->setTextColor(UI_INK);
+  setCur(SET_ROW_X + 14, ry + 15);
+  printT(label);
+  gfx->setTextColor(0x4C98);
+  setCur(SET_ROW_X + SET_ROW_W - 14 - textW(value, 2), ry + 15);
+  printT(value);
+}
+
+void renderSettings() {
+  static const char *const DIFF[3] = { "EASY", "NORMAL", "HARD" };
+  gfx->fillScreen(RGB565_BLACK);
+  fillBackdrop(UI_BG_DAY);
+  gfx->setTextColor(UI_INK);
+  setSize(3);
+  setCur(centerX("SETTINGS", 3), 34);
+  printT("SETTINGS");
+  drawSettingsRow(0, "NEW EGG", pet.chooseEgg ? "CHOOSE" : "RANDOM");
+  drawSettingsRow(1, "DIFFICULTY", DIFF[pet.difficulty]);
+  drawSettingsRow(2, "HOW TO PLAY", ">");
+#if BOARD_AMOLED_175C
+  {
+    String ss = netTimeSsid();
+    char wv[16];
+    if (ss.length() == 0) snprintf(wv, sizeof(wv), "NOT SET >");
+    else snprintf(wv, sizeof(wv), "%.11s%s >", ss.c_str(), ss.length() > 11 ? ".." : "");
+    drawSettingsRow(3, "WIFI", wv);
+    char uv[16];
+    snprintf(uv, sizeof(uv), "v%s >", FW_VERSION);
+    drawSettingsRow(4, "UPDATE", uv);
+  }
+#endif
+  gfx->fillRoundRect(133 + UI_DX, 340, 200, 48, 14, UI_BAR_OK);
+  gfx->setTextColor(UI_BG_DAY);
+  setSize(3);
+  setCur(centerX("BACK", 3), 352);
+  printT("BACK");
+  gfx->setTextColor(UI_TRACK);
   char ver[20];
   snprintf(ver, sizeof(ver), "TamaPoke v%s", FW_VERSION);
   setSize(1);
-  setCur(centerX(ver, 1), 436);
+  setCur(centerX(ver, 1), 420);
   printT(ver);
   flushUI();
+}
+
+// ---------- guia "how to play": paginas con iconos del propio juego ----------
+// Cada entrada: icono opcional (los mismos sprites de la UI), titulo de color y texto.
+struct HelpEntry { const char *const *icon; const char *label; const char *body; };
+struct HelpPage { const char *title; uint16_t accent; uint8_t n; HelpEntry e[5]; };
+static const HelpPage HELP[] = {
+  { "CARE", 0x3C49, 4, {
+      { SPR_ICON_FOOD,  "FOOD",    "Feed berries. It drains fastest." },
+      { SPR_ICON_PLAY,  "JOY",     "Play ball to cheer it up." },
+      { SPR_ICON_LIGHT, "ENERGY",  "Sleep to recover." },
+      { SPR_ICON_CLEAN, "HYGIENE", "A bath washes the poop away." } } },
+  { "FEEDING", 0xED07, 4, {
+      { SPR_ICON_FOOD,    "RED BERRY",   "+25 FOOD. A favourite gives +35!" },
+      { SPR_ICON_BERRY_B, "BLUE BERRY",  "Each species loves one flavour." },
+      { SPR_ICON_BERRY_G, "GREEN BERRY", "Try all three to find it." },
+      { SPR_ICON_CANDY,   "CANDY",       "Fun, but it adds weight." } } },
+  { "BUTTONS", 0x4C98, 4, {
+      { SPR_ICON_FOOD,  "FEED",  "Opens the food menu." },
+      { SPR_ICON_PLAY,  "PLAY",  "Ball game. Trains SPEED." },
+      { SPR_ICON_LIGHT, "LIGHT", "Sleep or wake up." },
+      { SPR_ICON_CLEAN, "BATH",  "Cleans up the poop." } } },
+  { "GESTURES", 0xD2AE, 5, {
+      { nullptr, "TAP",             "Pet it: joy and bond up." },
+      { nullptr, "SWIPE SIDEWAYS",  "Open or close the Pokedex." },
+      { nullptr, "SWIPE UP",        "Stat card. Swipe its pages." },
+      { nullptr, "SWIPE DOWN",      "Clock, sound and Settings." },
+      { nullptr, "HOLD 3 SECONDS",  "Release your pet." } } },
+  { "GROWING UP", 0x5DCD, 4, {
+      { nullptr, "LEVELS",   "+1 level every real hour." },
+      { nullptr, "EVOLVE",   "At its level, with every stat 40+, a button appears. You choose when." },
+      { nullptr, "FAREWELL", "A final form after 3 days can say goodbye. It blesses the next egg." },
+      { nullptr, "RUN AWAY", "All stats at 0 for an hour. The next egg is common." } } },
+  { "EGGS AND DEVICE", 0xB184, 4, {
+      { nullptr, "RARE EGGS", "Daily streaks and bond make rare eggs and shinies likelier." },
+      { nullptr, "CHOOSE",    "Settings, NEW EGG: pick any species." },
+      { nullptr, "PWR BUTTON","Click: main screen. 3 clicks: lock. Hold 4 s: off." },
+      { nullptr, "BOOT",      "Mute or unmute." } } },
+};
+static_assert(sizeof(HELP) / sizeof(HELP[0]) == HELP_PAGES, "HELP_PAGES must match HELP[]");
+#define HELP_X0 (CX - 150)
+#define HELP_ICON_W 44     // icono de 32 px + hueco
+#define HELP_LINE 18       // paso entre lineas (texto tamano 2)
+#define HELP_MAXCOLS 25
+
+// reparte el texto en lineas de `cols` columnas, cortando por palabras
+static int helpWrap(const char *t, int cols, char lines[][HELP_MAXCOLS + 1], int maxLines) {
+  int n = 0;
+  while (*t && n < maxLines) {
+    while (*t == ' ') t++;
+    if (!*t) break;
+    int len = 0, lastSp = -1;
+    while (t[len] && len < cols) {
+      if (t[len] == ' ') lastSp = len;
+      len++;
+    }
+    if (t[len] && lastSp > 0) len = lastSp;  // no cabe entera: corta en el ultimo espacio
+    memcpy(lines[n], t, len);
+    lines[n][len] = 0;
+    n++;
+    t += len;
+  }
+  return n;
+}
+
+void renderHelp() {
+  gfx->fillScreen(RGB565_BLACK);
+  fillBackdrop(UI_BG_DAY);
+  const HelpPage &pg = HELP[helpPage];
+  gfx->setTextColor(pg.accent);
+  setSize(3);
+  setCur(centerX(pg.title, 3), 36);
+  printT(pg.title);
+  int y = 76;
+  for (int i = 0; i < pg.n; i++) {
+    const HelpEntry &e = pg.e[i];
+    bool ic = e.icon != nullptr;
+    int tx = HELP_X0 + (ic ? HELP_ICON_W : 0);
+    char lines[4][HELP_MAXCOLS + 1];
+    int nl = helpWrap(e.body, ic ? 21 : 25, lines, 4);
+    int h = HELP_LINE * (1 + nl);
+    if (ic && h < 36) h = 36;
+    if (y + h > 376) break;  // no cabe: seguridad (las paginas estan medidas para caber)
+    if (i > 0) gfx->drawFastHLine(HELP_X0, y - 7, 300, UI_TRACK);  // separador entre ordenes
+    if (ic) drawMap(e.icon, 16, HELP_X0, y, 2, false);
+    setSize(2);
+    gfx->setTextColor(pg.accent);
+    setCur(tx, y);
+    printT(e.label);
+    gfx->setTextColor(UI_INK);
+    for (int k = 0; k < nl; k++) {
+      setCur(tx, y + HELP_LINE * (1 + k));
+      printT(lines[k]);
+    }
+    y += h + 14;
+  }
+  // puntos de pagina + salida
+  for (int i = 0; i < HELP_PAGES; i++) {
+    int dx = CX - (HELP_PAGES - 1) * 8 + i * 16;
+    if (i == helpPage) gfx->fillCircle(dx, 396, 4, UI_INK);
+    else gfx->drawCircle(dx, 396, 3, UI_INK);
+  }
+  gfx->setTextColor(UI_TRACK);
+  setSize(1);
+  const char *hint = "tap or swipe: next page    PWR: close";
+  setCur(centerX(hint, 1), 414);
+  printT(hint);
+  flushUI();
+}
+
+void helpTap(int16_t x, int16_t y) {
+  if (y >= 380) {  // franja inferior: volver a ajustes
+    helpOpen = false;
+    return;
+  }
+  int np = helpPage + (x < CX ? -1 : 1);
+  if (np >= 0 && np < HELP_PAGES) helpPage = np;
+  sfxPlay(SFX_TAP);
+}
+
+void settingsTap(int16_t x, int16_t y) {
+  if (y >= 340 && y <= 388 && x >= 133 + UI_DX && x <= 333 + UI_DX) {
+    settingsOpen = false;
+    return;
+  }
+  if (x < SET_ROW_X || x > SET_ROW_X + SET_ROW_W) return;
+  int row = -1;
+  for (int i = 0; i < SET_ROWS; i++)
+    if (y >= setRowY(i) && y <= setRowY(i) + SET_ROW_H) row = i;
+  if (row < 0) return;
+  switch (row) {
+    case 0:
+      pet.chooseEgg = !pet.chooseEgg;
+      break;
+    case 1:
+      pet.difficulty = (pet.difficulty + 1) % 3;
+      break;
+    case 2:
+      helpOpen = true;
+      helpPage = 0;
+      sfxPlay(SFX_TAP);
+      return;
+    case 3:  // WIFI: abre la configuracion desde el movil
+      wifiSetupSetPetSpecies(pet.speciesId);
+      wifiOpen = true;
+      wifiSetupRequest();
+      sfxPlay(SFX_TAP);
+      return;
+    case 4:  // UPDATE: busca una version nueva
+      updateOpen = true;
+      otaReset();
+      otaRequestCheck();
+      sfxPlay(SFX_TAP);
+      return;
+  }
+  pet.saveSettings();
+  sfxPlay(SFX_TAP);
+}
+
+// ---------- Wi-Fi: configuracion desde el movil ----------
+static void centerLine(int y, const char *t, int sz, uint16_t col) {
+  gfx->setTextColor(col);
+  setSize(sz);
+  setCur(centerX(t, sz), y);
+  printT(t);
+}
+static void drawBackButton() {
+  gfx->fillRoundRect(133 + UI_DX, 340, 200, 48, 14, UI_BAR_OK);
+  gfx->setTextColor(UI_BG_DAY);
+  setSize(3);
+  setCur(centerX("BACK", 3), 352);
+  printT("BACK");
+}
+
+void renderWifi() {
+  gfx->fillScreen(RGB565_BLACK);
+  fillBackdrop(UI_BG_DAY);
+  centerLine(34, "WIFI SETUP", 3, UI_INK);
+  const uint16_t BLUE = 0x4C98;
+  switch (wifiSetupState()) {
+    case WS_STARTING:
+      centerLine(150, "Starting...", 2, UI_INK);
+      centerLine(180, "Scanning for networks", 2, UI_INK);
+      break;
+    case WS_WAITING:
+      centerLine(84, "1. Join this WiFi:", 2, UI_INK);
+      centerLine(110, wifiSetupApName(), 2, BLUE);
+      centerLine(142, "Password:", 2, UI_INK);
+      centerLine(164, wifiSetupApPass(), 3, UI_BAR_BAD);
+      centerLine(214, "2. A page opens. If not,", 2, UI_INK);
+      centerLine(238, "go to 192.168.4.1", 2, BLUE);
+      centerLine(276, "3. Pick your home WiFi", 2, UI_INK);
+      centerLine(300, "and tap Connect", 2, UI_INK);
+      break;
+    case WS_CONNECTING: {
+      char n[26];
+      snprintf(n, sizeof(n), "%.24s", wifiSetupLastSsid());
+      centerLine(130, "Connecting to", 2, UI_INK);
+      centerLine(158, n, 2, BLUE);
+      centerLine(200, "Please wait...", 2, UI_INK);
+      break;
+    }
+    case WS_SAVED: {
+      char n[26];
+      snprintf(n, sizeof(n), "%.24s", wifiSetupLastSsid());
+      centerLine(130, "CONNECTED!", 3, UI_BAR_OK);
+      centerLine(176, n, 2, BLUE);
+      centerLine(206, "WiFi saved.", 2, UI_INK);
+      centerLine(240, "Time sync and updates", 2, UI_INK);
+      centerLine(262, "can use it now.", 2, UI_INK);
+      break;
+    }
+    case WS_FAILED:
+      centerLine(120, "COULD NOT CONNECT", 2, UI_BAR_BAD);
+      centerLine(160, "Check the password.", 2, UI_INK);
+      centerLine(186, "Reload the page on your", 2, UI_INK);
+      centerLine(208, "phone and try again.", 2, UI_INK);
+      break;
+    case WS_BUSY:
+      centerLine(120, "RADIO BUSY", 2, UI_BAR_BAD);
+      centerLine(160, "Time sync or Bluetooth", 2, UI_INK);
+      centerLine(184, "is running. Try again", 2, UI_INK);
+      centerLine(206, "in a minute.", 2, UI_INK);
+      break;
+    default:
+      centerLine(130, "Setup closed.", 2, UI_INK);
+      centerLine(164, "Tap BACK, then open", 2, UI_INK);
+      centerLine(188, "WIFI again.", 2, UI_INK);
+      break;
+  }
+  drawBackButton();
+  flushUI();
+}
+
+void wifiTap(int16_t x, int16_t y) {
+  if (y >= 340 && y <= 388 && x >= 133 + UI_DX && x <= 333 + UI_DX) {
+    wifiSetupStop();
+    wifiOpen = false;
+  }
+}
+
+// ---------- actualizacion por Wi-Fi ----------
+void renderUpdate() {
+  const OtaInfo &o = otaInfo();
+  gfx->fillScreen(RGB565_BLACK);
+  fillBackdrop(UI_BG_DAY);
+  centerLine(34, "UPDATE", 3, UI_INK);
+  char t[32];
+  snprintf(t, sizeof(t), "Installed: v%s", FW_VERSION);
+  centerLine(84, t, 2, UI_INK);
+  const uint16_t BLUE = 0x4C98;
+  bool showBack = true;
+  switch (o.state) {
+    case OTA_IDLE:
+    case OTA_CHECK_PENDING:
+      centerLine(160, "Checking for updates", 2, UI_INK);
+      centerLine(186, "on GitHub...", 2, UI_INK);
+      break;
+    case OTA_UPTODATE:
+      centerLine(160, "You are up to date.", 2, UI_BAR_OK);
+      break;
+    case OTA_AVAILABLE:
+      snprintf(t, sizeof(t), "New version: v%s", o.remote);
+      centerLine(140, t, 2, BLUE);
+      gfx->fillRoundRect(CX - 100, 214, 200, 52, 14, UI_BAR_OK);
+      gfx->setTextColor(UI_BG_DAY);
+      setSize(3);
+      setCur(centerX("INSTALL", 3), 228);
+      printT("INSTALL");
+      centerLine(284, "Keep it on USB or charged", 1, UI_INK);
+      break;
+    case OTA_INSTALL_PENDING:
+    case OTA_INSTALLING: {
+      showBack = false;
+      snprintf(t, sizeof(t), "Installing v%s", o.remote);
+      centerLine(130, t, 2, UI_INK);
+      int bw = 260, bx = CX - bw / 2, by = 180;
+      gfx->drawRoundRect(bx, by, bw, 26, 8, UI_INK);
+      int pct = o.size ? (int)((uint64_t)o.done * 100 / o.size) : 0;
+      gfx->fillRoundRect(bx + 3, by + 3, (bw - 6) * pct / 100, 20, 5, UI_BAR_OK);
+      snprintf(t, sizeof(t), "%d%%", pct);
+      centerLine(222, t, 3, UI_INK);
+      centerLine(272, "Do not switch it off.", 2, UI_BAR_BAD);
+      break;
+    }
+    case OTA_DONE:
+      showBack = false;
+      centerLine(150, "UPDATED!", 3, UI_BAR_OK);
+      centerLine(196, "Restarting...", 2, UI_INK);
+      break;
+    case OTA_ERROR: {
+      centerLine(110, "UPDATE PROBLEM", 2, UI_BAR_BAD);
+      char l1[24] = "", l2[24] = "";
+      const char *m = o.msg;
+      size_t len = strlen(m);
+      if (len <= 22) {
+        snprintf(l1, sizeof(l1), "%s", m);
+      } else {
+        size_t cut = 22;
+        while (cut > 8 && m[cut] != ' ') cut--;
+        snprintf(l1, sizeof(l1), "%.*s", (int)cut, m);
+        snprintf(l2, sizeof(l2), "%.22s", m + cut + (m[cut] == ' ' ? 1 : 0));
+      }
+      centerLine(150, l1, 2, UI_INK);
+      if (l2[0]) centerLine(174, l2, 2, UI_INK);
+      centerLine(230, "Nothing was changed.", 2, UI_INK);
+      break;
+    }
+  }
+  if (showBack) drawBackButton();
+  flushUI();
+}
+
+void updateTap(int16_t x, int16_t y) {
+  const OtaInfo &o = otaInfo();
+  if (o.state == OTA_INSTALL_PENDING || o.state == OTA_INSTALLING || o.state == OTA_DONE) return;
+  if (o.state == OTA_AVAILABLE && y >= 214 && y <= 266 && x >= CX - 100 && x <= CX + 100) {
+    otaRequestInstall();
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  if (y >= 340 && y <= 388 && x >= 133 + UI_DX && x <= 333 + UI_DX) {
+    updateOpen = false;
+    otaReset();
+  }
+}
+
+// repinta la pantalla de actualizacion durante la descarga (bloqueante)
+void otaTick() {
+  lastInteract = millis();
+  render();
 }
 
 void clockTap(int16_t x, int16_t y) {
@@ -2498,14 +3063,13 @@ void clockTap(int16_t x, int16_t y) {
       sfxPlay(SFX_TAP);
       return;
     }
-    if (x >= LANG_PILL_X && x < LANG_PILL_X + LANG_PILL_W) {  // cicla idioma
-      setLang((Lang)((gLang + 1) % LANG_COUNT));
-      applyLangFont();  // la fuente cambia con el idioma
-      sfxPlay(SFX_TAP);
-      return;
-    }
   }
   if (y >= 340 && y <= 388 && x >= 133 + UI_DX && x <= 333 + UI_DX) { applyClock(); return; }
+  if (y >= 418 && y <= 458 && x >= CX - 80 && x <= CX + 80) {  // ajustes
+    settingsOpen = true;
+    sfxPlay(SFX_TAP);
+    return;
+  }
 }
 
 // llama + numero de racha arriba a la izquierda
@@ -2822,9 +3386,6 @@ void keyboardTap(int16_t x, int16_t y) {
 
 // ---------- galeria pokedex ----------
 
-#define GAL_X (73 + UI_DX)
-#define GAL_Y 84
-#define GAL_CELL 80
 
 // dibuja una miniatura centrada en su celda; sil=true la pinta en tinta
 void drawThumb(const uint8_t *b, int x, int y, int s, bool sil) {
@@ -2841,6 +3402,22 @@ void drawThumb(const uint8_t *b, int x, int y, int s, bool sil) {
               gfx->fillRect(ox + c0 * s, oy + r * s, len * s, s, col);
             });
   }
+}
+
+// repinta una franja con el fondo (negro fuera del circulo, color de fondo dentro)
+static void galleryMaskBand(int y0, int y1) {
+  gfx->fillRect(0, y0, LCD_WIDTH, y1 - y0, RGB565_BLACK);
+#if PANEL_ROUND
+  for (int y = y0; y < y1; y++) {
+    int dy = y - CY;
+    int d2 = 231 * 231 - dy * dy;
+    if (d2 <= 0) continue;
+    int hc = (int)sqrtf((float)d2);
+    gfx->drawFastHLine(CX - hc, y, 2 * hc, UI_BG_DAY);
+  }
+#else
+  gfx->fillRect(0, y0, LCD_WIDTH, y1 - y0, UI_BG_DAY);
+#endif
 }
 
 void renderGallery() {
@@ -2875,27 +3452,36 @@ void renderGallery() {
     return;
   }
 
-  if (!galleryDirty) return;  // la rejilla es estatica
+  // inercia tras soltar: frena poco a poco hasta parar
+  if (galleryVel != 0) {
+    uint32_t now = millis();
+    float dt = (now - galleryStepMs) / 1000.0f;
+    galleryStepMs = now;
+    if (dt > 0.1f) dt = 0.1f;
+    galleryScroll += galleryVel * dt;
+    galleryVel *= powf(0.04f, dt);  // ~0.04 de velocidad restante por segundo
+    if (fabsf(galleryVel) < 25) galleryVel = 0;
+    galleryClamp();
+    galleryDirty = true;
+  }
+  if (!galleryDirty) return;
   galleryDirty = false;
 
   gfx->fillScreen(RGB565_BLACK);
   fillBackdrop(UI_BG_DAY);
-  char head[24];
-  snprintf(head, sizeof(head), T(S_POKEDEX_FMT), pet.registeredCount());
-  gfx->setTextColor(UI_INK);
-  setSize(3);
-  setCur(centerX(head, 3), 36);
-  printT(head);
-
-  for (int r = 0; r < 4; r++) {
-    for (int c = 0; c < 4; c++) {
-      int16_t dex = galleryPage * 16 + r * 4 + c + 1;
-      if (dex > 151) break;
-      int x = GAL_X + c * GAL_CELL, y = GAL_Y + r * GAL_CELL;
+  int sc = (int)galleryScroll;
+  int r0 = sc / GAL_CELL, r1 = (sc + (GAL_VIEW_BOT - GAL_VIEW_TOP)) / GAL_CELL;
+  for (int r = r0; r <= r1 && r < GAL_ROWS; r++) {
+    int y = GAL_VIEW_TOP + r * GAL_CELL - sc;
+    for (int c = 0; c < GAL_COLS; c++) {
+      int gi = r * GAL_COLS + c;
+      if (gi >= GALLERY_N) break;
+      int16_t dex = GALLERY_DEX[gi];
+      int x = GAL_X + c * GAL_CELL;
       const uint8_t *t = thumbs.get(dex);
       if (t) {
-        drawThumb(t, x, y, 2, !pet.isRegistered(dex));
-        if (pet.isShinyRegistered(dex)) {
+        drawThumb(t, x, y, 2, !starterGrid && !pet.isRegistered(dex));
+        if (!starterGrid && pet.isShinyRegistered(dex)) {
           gfx->setTextColor(UI_BAR_WARN);
           setSize(2);
           setCur(x + 62, y + 4);
@@ -2911,10 +3497,26 @@ void renderGallery() {
       }
     }
   }
-  // puntos de pagina
-  for (int i = 0; i < 10; i++) {
-    if (i == galleryPage) gfx->fillCircle(170 + UI_DX + i * 14, 436, 4, UI_INK);
-    else gfx->drawCircle(170 + UI_DX + i * 14, 436, 3, UI_INK);
+  // las filas que pasan por debajo de la cabecera y del borde inferior se tapan
+  galleryMaskBand(0, GAL_VIEW_TOP);
+  galleryMaskBand(GAL_VIEW_BOT, LCD_HEIGHT);
+
+  char head[24];
+  if (starterGrid) snprintf(head, sizeof(head), "%s", T(S_CHOOSE_STARTER));
+  else snprintf(head, sizeof(head), T(S_POKEDEX_FMT), pet.registeredCount(), (unsigned)GALLERY_N);
+  gfx->setTextColor(UI_INK);
+  int hs = (textW(head, 3) <= 300) ? 3 : 2;
+  setSize(hs);
+  setCur(centerX(head, hs), 36);
+  printT(head);
+
+  // barra de posicion (derecha)
+  float maxS = galleryMaxScroll();
+  if (maxS > 0) {
+    int bx = CX + 172, top = 130, h = 240;
+    gfx->fillRoundRect(bx, top, 4, h, 2, UI_TRACK);
+    int th = 28, ty = top + (int)((h - th) * (galleryScroll / maxS));
+    gfx->fillRoundRect(bx, ty, 4, th, 2, UI_INK);
   }
   flushUI();
 }
@@ -2926,17 +3528,26 @@ void galleryTap(int16_t x, int16_t y) {
     galleryDirty = true;
     return;
   }
-  if (y < 72) {  // tocar la cabecera = salir
-    galleryOpen = false;
-    galleryPmd.unload();
+  if (y < GAL_VIEW_TOP) {  // tocar la cabecera = salir
+    closeGallery();
     return;
   }
   // mismo motivo que en el teclado: filtrar antes de dividir
-  if (x < GAL_X || y < GAL_Y) return;
-  int c = (x - GAL_X) / GAL_CELL, r = (y - GAL_Y) / GAL_CELL;
-  if (c > 3 || r > 3) return;
-  int16_t dex = galleryPage * 16 + r * 4 + c + 1;
-  if (dex > 151) return;
+  if (x < GAL_X || y < GAL_VIEW_TOP || y >= GAL_VIEW_BOT) return;
+  int c = (x - GAL_X) / GAL_CELL;
+  int r = (y - GAL_VIEW_TOP + (int)galleryScroll) / GAL_CELL;
+  if (c >= GAL_COLS) return;
+  int gi = r * GAL_COLS + c;
+  if (gi >= GALLERY_N) return;
+  int16_t dex = GALLERY_DEX[gi];
+  if (starterGrid) {  // eleccion de especie: este es el huevo
+    starterGrid = false;
+    galleryOpen = false;
+    galleryPmd.unload();
+    pet.chooseStarter(dex);
+    sfxPlay(SFX_TAP);
+    return;
+  }
   galleryDetail = dex;
   galleryPmd.load(dex, pet.isShinyRegistered(dex));
 }

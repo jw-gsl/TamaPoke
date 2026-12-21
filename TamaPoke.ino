@@ -1446,7 +1446,9 @@ void goHome() {
   if (!otaBusy()) { updateOpen = false; otaReset(); }
   helpOpen = settingsOpen = clockOpen = kbOpen = cardOpen = false;
   gameOpen = false;
-  if (sackOpen) leaveSack();
+#if BOARD_AMOLED_175C
+  if (sackOpen) leaveSack();  // el modo entrenamiento solo existe en la 1.75C
+#endif
   feedMenuUntil = 0;
   confirmUntil = 0;
 }

@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Build a LittleFS image of the TamaPoke sprite pack for the 1.75C
-# (boards/175c/partitions.csv "storage" partition, 0x1CE0000 bytes at 0x310000).
+# (boards/175c/partitions.csv "storage" partition).
 #
-# The full pack (151 normal + 151 shiny + thumbs) is ~41.7 MB and will not
-# fit in 32 MB flash. This script packs the 151 normal sprites + thumbs.bin
-# (~21.0 MB). Missing shiny files fall back to the normal sprite in firmware.
+# Packs every species that has a sprite in tools/sdcard/mons (gen 1 + gen 3 and
+# the three gen-2 relatives, real National Dex numbers), normal AND shiny, plus
+# thumbs.bin. ~26 MB; the partition holds ~30 MB. The gen 2 archive lives in
+# tools/sdcard_gen2/ and is deliberately not included.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${ROOT}/tools/sdcard/mons"
 STAGING="${ROOT}/tools/build/spritefs_staging"
 OUT="${1:-${ROOT}/tools/build/storage.littlefs.bin}"
-# Must match the "storage" partition size in boards/175c/partitions.csv
-IMG_SIZE=$((0x1CE0000))
+# Read the "storage" partition size straight from boards/175c/partitions.csv
+PARTS_CSV="${ROOT}/boards/175c/partitions.csv"
+IMG_SIZE=$(awk -F, '!/^#/ { gsub(/[ \t]/, ""); if ($1 == "storage") print $5 }' "$PARTS_CSV")
+[[ -n "$IMG_SIZE" ]] || { echo "No storage partition in $PARTS_CSV" >&2; exit 1; }
+IMG_SIZE=$((IMG_SIZE))
 BLOCK=4096
 PAGE=256
 
@@ -39,22 +43,17 @@ fi
 rm -rf "$STAGING"
 mkdir -p "$STAGING/mons" "$(dirname "$OUT")"
 
-# Normal forms + gallery thumbs only (see PORTING.md for the trade-off)
+# Every p/ps file present (dex 1..386); a species without a file is simply absent.
 copied=0
 missing=0
-for i in $(seq -w 1 151); do
-  n="${i#"${i%%[!0]*}"}"  # not needed, we use printf
-  :
-done
-for n in $(seq 1 151); do
-  f=$(printf "p%03d.bin" "$n")
-  if [[ -f "$SRC/$f" ]]; then
-    cp -f "$SRC/$f" "$STAGING/mons/$f"
-    copied=$((copied + 1))
-  else
-    echo "missing $f" >&2
-    missing=$((missing + 1))
-  fi
+for n in $(seq 1 386); do
+  for pre in p ps; do
+    f=$(printf "%s%03d.bin" "$pre" "$n")
+    if [[ -f "$SRC/$f" ]]; then
+      cp -f "$SRC/$f" "$STAGING/mons/$f"
+      copied=$((copied + 1))
+    fi
+  done
 done
 if [[ -f "$SRC/thumbs.bin" ]]; then
   cp -f "$SRC/thumbs.bin" "$STAGING/mons/thumbs.bin"
@@ -62,8 +61,8 @@ else
   echo "warning: thumbs.bin missing (gallery will have no thumbnails)" >&2
 fi
 
-bytes=$(du -sb "$STAGING" | awk '{print $1}')
-echo "Staging ${copied} sprites + thumbs, ${bytes} bytes raw (limit ${IMG_SIZE})"
+bytes=$(find "$STAGING" -type f -exec wc -c {} + | awk '$2 != "total" {s += $1} END {print s}')
+echo "Staging ${copied} sprite files + thumbs, ${bytes} bytes raw (limit ${IMG_SIZE})"
 if (( bytes >= IMG_SIZE )); then
   echo "Pack is larger than the LittleFS partition" >&2
   exit 1
@@ -77,4 +76,4 @@ fi
 "${MKLITTLEFS}" -c "$STAGING" -b "$BLOCK" -p "$PAGE" -s "$IMG_SIZE" "$OUT"
 ls -l "$OUT"
 echo "Wrote $OUT"
-echo "Flash at 0x310000, e.g.: tools/flash_175c.sh --port /dev/ttyACM0 --fs-only"
+echo "Flash with: tools/flash_175c.sh --port /dev/ttyACM0 --fs-only"

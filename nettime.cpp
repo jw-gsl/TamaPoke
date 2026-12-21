@@ -67,6 +67,14 @@ void netTimeClear() {
   lastResult = "cleared";
 }
 
+bool netTimeCredentials(String &ssid, String &pass) {
+  if (!openPrefs(true)) return false;
+  ssid = prefs.getString("ssid", "");
+  pass = prefs.getString("pass", "");
+  prefs.end();
+  return ssid.length() > 0;
+}
+
 String netTimeSsid() {
   if (!openPrefs(true)) return String();
   String ssid = prefs.getString("ssid", "");

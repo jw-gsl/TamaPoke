@@ -11,10 +11,8 @@
 
 static const int N = DEX_COUNT;
 
-TEST(dex, la_tabla_tiene_152_entradas) {
+TEST(dex, la_tabla_tiene_una_entrada_por_numero) {
   CHECK_EQ((int)(sizeof(DEX_TBL) / sizeof(DEX_TBL[0])), N + 1);
-  CHECK_EQ((int)(sizeof(DEX_NAME_FR) / sizeof(DEX_NAME_FR[0])), N + 1);
-  CHECK_EQ((int)(sizeof(DEX_NAME_DE) / sizeof(DEX_NAME_DE[0])), N + 1);
 }
 
 TEST(dex, todos_los_nombres_son_ascii_en_mayusculas) {
@@ -26,21 +24,6 @@ TEST(dex, todos_los_nombres_son_ascii_en_mayusculas) {
       // la fuente GFX del firmware es ASCII y sin minusculas
       CHECK_MSG((unsigned char)*c < 128, std::string("caracter no ASCII en ") + n);
       CHECK_MSG(!islower((unsigned char)*c), std::string("minuscula en ") + n);
-    }
-  }
-}
-
-TEST(dex, los_nombres_traducidos_tambien_son_ascii) {
-  const char *const *tables[2] = { DEX_NAME_FR, DEX_NAME_DE };
-  for (int t = 0; t < 2; t++) {
-    for (int d = 1; d <= N; d++) {
-      const char *n = tables[t][d];
-      if (!n) continue;  // sin nombre propio: cae al de DEX_TBL
-      CHECK_MSG(n[0] != 0, "nombre traducido vacio");
-      for (const char *c = n; *c; c++) {
-        CHECK_MSG((unsigned char)*c < 128, std::string("caracter no ASCII en ") + n);
-        CHECK_MSG(!islower((unsigned char)*c), std::string("minuscula en ") + n);
-      }
     }
   }
 }
@@ -62,7 +45,7 @@ TEST(dex, ningun_nombre_desborda_la_cabecera) {
 
 TEST(dex, las_evoluciones_apuntan_a_entradas_validas) {
   for (int d = 1; d <= N; d++) {
-    uint8_t to = DEX_TBL[d].evolvesTo;
+    uint16_t to = DEX_TBL[d].evolvesTo;
     CHECK_MSG(to <= N, std::string("evolvesTo fuera de rango en ") + DEX_TBL[d].name);
     CHECK_MSG(to != d, std::string("se evoluciona a si mismo: ") + DEX_TBL[d].name);
   }
@@ -120,8 +103,10 @@ TEST(dex, toda_especie_es_alcanzable) {
       cur = DEX_TBL[cur].evolvesTo;
     }
   }
-  for (int d = 1; d <= N; d++)
+  for (int d = 1; d <= N; d++) {
+    if (strcmp(DEX_TBL[d].name, "?") == 0) continue;  // hueco de gen 2: no existe
     CHECK_MSG(reach[d], std::string("inalcanzable: ") + DEX_TBL[d].name);
+  }
 }
 
 // con la despedida a los 3 dias (nivel 72), toda linea tiene que poder llegar a
@@ -164,7 +149,7 @@ TEST(dex, los_iniciales_clasicos_son_validos) {
   CHECK_EQ((int)(sizeof(CLASSIC_DEX) / sizeof(CLASSIC_DEX[0])), NUM_CLASSIC_DEX);
   for (int i = 0; i < NUM_CLASSIC_DEX; i++) {
     int16_t d = CLASSIC_DEX[i];
-    CHECK_RANGE(d, (int16_t)1, (int16_t)151);
+    CHECK_RANGE(d, (int16_t)1, (int16_t)DEX_COUNT);
     CHECK_MSG(DEX_TBL[d].rarity != R_EVO, "un inicial no puede ser una forma evolucionada");
   }
 }
@@ -176,31 +161,15 @@ TEST(dex, hay_al_menos_una_especie_de_cada_rareza) {
     CHECK_MSG(count[r] > 0, "hay una rareza sin especies: el sorteo del huevo se quedaria sin candidatos");
 }
 
-// pickEggSpecies mete los candidatos de un tier en un array de 80: si algun
-// tier tuviera mas, se sortearia solo entre los 80 primeros
+// pickEggSpecies mete los candidatos de un tier en un array de 200: si algun
+// tier tuviera mas, se sortearia solo entre los 200 primeros
 TEST(dex, ningun_tier_desborda_el_array_de_candidatos) {
   for (int r = R_COMUN; r <= R_LEGENDARIO; r++) {
     int n = 0;
     for (int d = 1; d <= N; d++)
       if (DEX_TBL[d].rarity == r) n++;
-    CHECK_MSG(n <= 80, "mas de 80 candidatos en un tier: pickEggSpecies los recorta");
+    CHECK_MSG(n <= 200, "mas de 200 candidatos en un tier: pickEggSpecies los recorta");
   }
-}
-
-TEST(dex, dexName_cae_al_nombre_base_si_no_hay_traduccion) {
-  gLang = LANG_ES;
-  CHECK_STREQ(dexName(1), DEX_TBL[1].name);
-  gLang = LANG_FR;
-  for (int d = 1; d <= N; d++) {
-    const char *want = DEX_NAME_FR[d] ? DEX_NAME_FR[d] : DEX_TBL[d].name;
-    CHECK_STREQ(dexName(d), want);
-  }
-  gLang = LANG_DE;
-  for (int d = 1; d <= N; d++) {
-    const char *want = DEX_NAME_DE[d] ? DEX_NAME_DE[d] : DEX_TBL[d].name;
-    CHECK_STREQ(dexName(d), want);
-  }
-  gLang = LANG_DEFAULT;
 }
 
 TEST(dex, dexName_fuera_de_rango_no_revienta) {
@@ -208,8 +177,21 @@ TEST(dex, dexName_fuera_de_rango_no_revienta) {
     gLang = (Lang)lang;
     CHECK_STREQ(dexName(0), DEX_TBL[0].name);
     CHECK_STREQ(dexName(-1), DEX_TBL[0].name);
-    CHECK_STREQ(dexName(152), DEX_TBL[0].name);
+    CHECK_STREQ(dexName(DEX_COUNT + 1), DEX_TBL[0].name);
     CHECK_STREQ(dexName(30000), DEX_TBL[0].name);
   }
   gLang = LANG_DEFAULT;
+}
+
+// gen 2 es un hueco salvo 183/184/202: ninguna entrada vacia puede salir de un huevo
+TEST(dex, los_huecos_no_salen_de_huevos_y_la_galeria_los_omite) {
+  std::set<int> inGallery;
+  for (int i = 0; i < GALLERY_N; i++) inGallery.insert(GALLERY_DEX[i]);
+  CHECK_EQ((int)inGallery.size(), (int)GALLERY_N);  // sin repetidos
+  for (int d = 1; d <= N; d++) {
+    bool hole = strcmp(DEX_TBL[d].name, "?") == 0;
+    CHECK_MSG(hole != (inGallery.count(d) > 0), "galeria y tabla no cuadran");
+    if (hole) CHECK_MSG(DEX_TBL[d].rarity == R_EVO, "un hueco no puede salir de un huevo");
+  }
+  CHECK_MSG(inGallery.count(25) && inGallery.count(252) && inGallery.count(386), "faltan especies");
 }

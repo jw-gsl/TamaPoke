@@ -26,7 +26,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from PIL import Image
 
-OUT = os.path.join(os.path.dirname(__file__), 'sdcard', 'mons')
+OUT = os.environ.get('PMD_OUT') or os.path.join(os.path.dirname(__file__), 'sdcard', 'mons')
 CACHE = os.path.join(os.path.dirname(__file__), 'pmd_cache')
 BASE = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/sprite'
 SLOW = 1.4          # el ritmo original de PMD se siente rapido en el tamagotchi
@@ -49,11 +49,22 @@ ACTIONS = [
     (10, 'DeepBreath', 0),
     (11, 'Sit', 0),
 ]
+ACTIONS_ALL = ACTIONS  # everything tools/fetch_pmd.py caches (offline archive)
+
+# Actions the firmware never plays (Attack: reserved for a future battle mode;
+# Hop: "jumps too high", see behNext(); Sit: faces backwards). They were ~72%
+# of the flash sprite pack, so they are left out of the packed files. The ids
+# above stay fixed so the firmware enum (sdmon.h) is unaffected; to put one back,
+# remove it from this set and repack (the sheets stay in tools/pmd_cache).
+SKIP_PACK = {6, 8, 11}
+ACTIONS = [a for a in ACTIONS_ALL if a[0] not in SKIP_PACK]
 
 
 def fetch(url, dest):
     if os.path.exists(dest):
         return True
+    if os.environ.get('PMD_OFFLINE'):  # use tools/pmd_cache only
+        return False
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     try:
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
@@ -131,7 +142,35 @@ def pack(dexnum, shiny=False):
         packed.append((aid, fw, fh, nf, ms, bytes(data)))
 
     if not any(p[0] == 0 for p in packed):
-        raise RuntimeError('sin Idle')
+        # a few species have no Idle sheet (e.g. gen 3 cocoons): reuse the
+        # front-facing first row of Walk (row 0 = down) as the Idle
+        w = anims.get('Walk')
+        png = w and os.path.join(folder, f'{w[3]}-Anim.png')
+        if w and os.path.exists(png):
+            fw, fh, durs, _src = w
+            im = Image.open(png).convert('RGBA')
+            nf = min(len(durs), im.size[0] // fw, 24)
+            data = bytearray()
+            for i in range(nf):
+                fr = im.crop((i * fw, 0, (i + 1) * fw, fh))
+                for px in fr.getdata():
+                    if px[3] < ALPHA_T:
+                        data.append(0xFF)
+                        continue
+                    k = px[:3]
+                    if k not in colmap:
+                        if len(pal) >= 255:
+                            k2 = min(colmap, key=lambda c: sum((a-b)**2 for a, b in zip(c, k)))
+                            colmap[k] = colmap[k2]
+                        else:
+                            colmap[k] = len(pal)
+                            pal.append(k)
+                    data.append(colmap[k])
+            ms = [max(MIN_MS, round(d * 1000 / 60 * SLOW)) for d in durs[:nf]]
+            packed.insert(0, (0, fw, fh, nf, ms, bytes(data)))
+            print('  (sin Idle: usa Walk frontal)')
+        else:
+            raise RuntimeError('sin Idle')
 
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, f'p{"s" if shiny else ""}{dexnum:03d}.bin')
@@ -153,6 +192,10 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     solo_normal = 'normal' in args
     nums = [int(a) for a in args if a.isdigit()] or list(range(1, 152))
+    if 'gen3' in args:
+        nums = list(range(252, 387))
+    if 'gen2' in args:
+        nums = list(range(152, 252))
     fallos = []
     for n in nums:
         for sh in ([False] if solo_normal else [False, True]):

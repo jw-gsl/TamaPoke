@@ -8,6 +8,8 @@
 #define PET_TICK_MS 60000UL
 // Minutos de juego por nivel. Con 60, CHARMANDER evoluciona a las ~16 h
 // de juego con cuidado perfecto. Baja a 1 para ver evoluciones al momento.
+#include "tuning.h"
+#include "dex.h"  // DEX_COUNT
 #define MINUTES_PER_LEVEL 60
 #define EAT_ANIM_MS 2500UL
 #define HEART_MS 1500UL
@@ -58,15 +60,15 @@ public:
   bool berryKnown = false;  // ya descubrio su baya favorita
   bool shiny = false;       // variante de color rara (se sortea en el huevo)
   uint32_t ageMinutes = 0;
-  int16_t speciesId = -1;      // numero de Pokedex (1-151), -1 = huevo
+  int16_t speciesId = -1;      // numero de Pokedex nacional (1-386), -1 = huevo
   int16_t prevSpeciesId = -1;  // para la animacion de evolucion
   uint8_t careMistakes = 0;   // descuidos: cada uno retrasa la evolucion 1 nivel
   bool sleeping = false;
   uint32_t lastSeenEpoch = 0;   // ultima hora RTC vista (para progresion offline)
   uint8_t ceremony = CER_NONE;  // despedida/escapada/liberacion en curso
   uint8_t lastEnd = CER_NONE;   // como acabo la anterior (afecta al huevo)
-  uint8_t dexReg[19] = { 0 };       // pokedex de criados (bitmap 151 bits)
-  uint8_t dexShinyReg[19] = { 0 };  // criados en version shiny
+  uint8_t dexReg[(DEX_COUNT + 7) / 8] = { 0 };       // pokedex de criados (bitmap por numero de dex; los guardados antiguos de 19 bytes siguen valiendo)
+  uint8_t dexShinyReg[(DEX_COUNT + 7) / 8] = { 0 };  // criados en version shiny
   // racha de cuidado diario (del jugador: persiste entre crianzas)
   uint16_t streak = 0, bestStreak = 0;
   uint32_t lastCareDay = 0;
@@ -129,6 +131,16 @@ public:
   // primera partida: el jugador elige inicial (Bulbasaur/Charmander/Squirtle)
   bool awaitingStarter() const { return starterPick; }
   void chooseStarter(int16_t dex) { eggTarget = dex; starterPick = false; save(); }
+  // ajustes del jugador (pantalla Settings), persistentes
+  uint8_t difficulty = 1;   // 0 easy, 1 normal, 2 hard
+  bool chooseEgg = false;   // true: el jugador elige la especie de cada huevo
+  void saveSettings() { prefs.putUChar("diff", difficulty); prefs.putBool("choose", chooseEgg); }
+  uint8_t foodDrain() const {
+    return difficulty == 0 ? TUNE_EASY_FOOD_DRAIN : difficulty == 2 ? TUNE_HARD_FOOD_DRAIN : TUNE_FOOD_DRAIN;
+  }
+  uint8_t poopChance() const {
+    return difficulty == 0 ? TUNE_EASY_POOP_CHANCE : difficulty == 2 ? TUNE_HARD_POOP_CHANCE : TUNE_POOP_CHANCE;
+  }
   void factoryReset() { prefs.clear(); }  // borra la NVS (test: comando serie WIPE)
   void dbgRunawayReady() { fullness = joy = energy = hygiene = 0; neglectTicks = RUNAWAY_TICKS; }  // test
   // uint16_t, no uint8_t: con MINUTES_PER_LEVEL=60 el nivel son las horas, asi
@@ -140,10 +152,10 @@ public:
     return lv > 999 ? 999 : (uint16_t)lv;
   }
   bool isRegistered(int16_t dex) const {
-    return dex >= 1 && dex <= 151 && (dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
+    return dex >= 1 && dex <= DEX_COUNT && (dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
   bool isShinyRegistered(int16_t dex) const {
-    return dex >= 1 && dex <= 151 && (dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
+    return dex >= 1 && dex <= DEX_COUNT && (dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
   uint16_t registeredCount() const;
   bool lineHasUnregistered(int16_t base) const;

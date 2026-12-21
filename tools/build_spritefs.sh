@@ -2,10 +2,9 @@
 # Build a LittleFS image of the TamaPoke sprite pack for the 1.75C
 # (boards/175c/partitions.csv "storage" partition).
 #
-# Packs every species that has a sprite in tools/sdcard/mons (gen 1 + gen 3 and
-# the three gen-2 relatives, real National Dex numbers), normal AND shiny, plus
-# thumbs.bin. ~26 MB; the partition holds ~30 MB. The gen 2 archive lives in
-# tools/sdcard_gen2/ and is deliberately not included.
+# Packs every species that has a sprite in tools/sdcard/mons (gen 1-3, real
+# National Dex numbers; normal colours only, no shinies), plus thumbs.bin.
+# ~18 MB; the partition holds ~28 MB.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,11 +42,11 @@ fi
 rm -rf "$STAGING"
 mkdir -p "$STAGING/mons" "$(dirname "$OUT")"
 
-# Every p/ps file present (dex 1..386); a species without a file is simply absent.
+# Every pNNN.bin present (dex 1..386); a species without a file is simply absent.
 copied=0
 missing=0
 for n in $(seq 1 386); do
-  for pre in p ps; do
+  for pre in p; do
     f=$(printf "%s%03d.bin" "$pre" "$n")
     if [[ -f "$SRC/$f" ]]; then
       cp -f "$SRC/$f" "$STAGING/mons/$f"

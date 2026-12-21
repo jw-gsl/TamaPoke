@@ -190,7 +190,6 @@ def pack(dexnum, shiny=False):
 
 if __name__ == '__main__':
     args = sys.argv[1:]
-    solo_normal = 'normal' in args
     nums = [int(a) for a in args if a.isdigit()] or list(range(1, 152))
     if 'gen3' in args:
         nums = list(range(252, 387))
@@ -198,7 +197,7 @@ if __name__ == '__main__':
         nums = list(range(152, 252))
     fallos = []
     for n in nums:
-        for sh in ([False] if solo_normal else [False, True]):
+        for sh in [False]:  # shinies are no longer packed (the firmware has none)
             try:
                 print(f"#{n:03d}{' shiny' if sh else ''}")
                 pack(n, sh)

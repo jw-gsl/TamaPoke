@@ -13,8 +13,8 @@
 //    downloads): a manifest cannot point the device anywhere else.
 //  * The repo is public, so no token is stored on the device.
 //
-// Wi-Fi details come from the phone setup page (wifisetup.h). Sprites are not
-// updated this way; only the firmware.
+// Wi-Fi details come from the phone setup page (wifisetup.h). Sprites use the
+// manifest below and are updated before the firmware; both are SHA-256 checked.
 
 #define OTA_MANIFEST_URL "https://github.com/jw-gsl/TamaPoke/releases/latest/download/manifest.json"
 #define OTA_URL_PREFIX "https://github.com/jw-gsl/TamaPoke/releases/download/"

@@ -57,9 +57,9 @@
 #include "trainingcapture.h"
 #include <Preferences.h>
 
-// Version del firmware. Subir este numero en cada release (y manifest.json para
-// el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "1.28"
+// Version del firmware. Subir este numero en cada release; el workflow genera
+// el manifest OTA. Se muestra en la pantalla de ajustes y por serie al arrancar.
+#define FW_VERSION "1.29"
 
 #if defined(BOARD_GUITION_4848S040)
 // ST7701S: la secuencia de init viaja por SPI de 3 hilos y los pixels por el

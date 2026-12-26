@@ -7,7 +7,7 @@ The legacy browser-installer bundle remains at its actual v1.25 version.
 Updating from a self-hosted web installer **without** ticking "Erase device"
 keeps your Pokémon. For current 1.75C releases, see [`UPDATES.md`](UPDATES.md).
 
-## [Unreleased]
+## [1.29] - 2026-12-26
 
 ### Changed
 - Rewrote the README for this fork: 386 species across Generations 1–3, normal

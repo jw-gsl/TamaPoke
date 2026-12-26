@@ -187,7 +187,7 @@ bool helpOpen = false;        // guia "how to play" (desde ajustes)
 bool wifiOpen = false;        // configuracion de Wi-Fi desde el movil (ajustes)
 bool updateOpen = false;      // actualizacion por Wi-Fi (ajustes)
 int helpPage = 0;
-#define HELP_PAGES 6  // paginas de la guia (ver HELP[] mas abajo; comprobado con static_assert)
+#define HELP_PAGES 7  // paginas de la guia (ver HELP[] mas abajo; comprobado con static_assert)
 bool galleryDirty = false;
 // rejilla de 4 columnas con scroll vertical continuo (arrastre + inercia)
 #define GAL_X (73 + UI_DX)
@@ -1586,7 +1586,7 @@ void onTap(int16_t x, int16_t y) {
     choiceKind = 0;
     return;
   }
-  if (confirmUntil) {        // dialogo "soltar?": SI / NO
+  if (confirmUntil) {        // dialogo "soltar?": RELEASE / KEEP IT
     if (timeLeft(confirmUntil) && x >= 118 + UI_DX && x <= 218 + UI_DX && y >= 252 && y <= 304) {
       pet.release();
     }
@@ -2122,15 +2122,18 @@ bool render() {
       snprintf(q, sizeof(q), T(S_RELEASE_FMT), dexName(pet.speciesId));
       gfx->setTextColor(UI_INK);
       setSize(2);
-      setCur(centerX(q, 2), 196);
+      setCur(centerX(q, 2), 184);
       printT(q);
-      gfx->fillRoundRect(118 + UI_DX, 252, 100, 52, 12, UI_BAR_OK);
+      gfx->setTextColor(UI_INK);
+      setCur(centerX(T(S_RELEASE_NOTE), 2), 216);
+      printT(T(S_RELEASE_NOTE));
+      gfx->fillRoundRect(118 + UI_DX, 252, 100, 52, 12, UI_BAR_BAD);
       gfx->setTextColor(UI_WHITE);
-      setCur(118 + UI_DX + (100 - textW(T(S_YES), 2)) / 2, 270);
-      printT(T(S_YES));
-      gfx->fillRoundRect(248 + UI_DX, 252, 100, 52, 12, UI_BAR_BAD);
-      setCur(248 + UI_DX + (100 - textW(T(S_NO), 2)) / 2, 270);
-      printT(T(S_NO));
+      setCur(118 + UI_DX + (100 - textW(T(S_RELEASE_CONFIRM), 2)) / 2, 270);
+      printT(T(S_RELEASE_CONFIRM));
+      gfx->fillRoundRect(248 + UI_DX, 252, 100, 52, 12, UI_BAR_OK);
+      setCur(248 + UI_DX + (100 - textW(T(S_RELEASE_KEEP), 2)) / 2, 270);
+      printT(T(S_RELEASE_KEEP));
     }
   }
 
@@ -2727,14 +2730,18 @@ static const HelpPage HELP[] = {
       { nullptr, "SWIPE SIDEWAYS",  "Open or close the Pokedex." },
       { nullptr, "SWIPE UP",        "Stat card. Swipe its pages." },
       { nullptr, "SWIPE DOWN",      "Clock, sound and Settings." },
-      { nullptr, "HOLD 3 SECONDS",  "Release your pet." } } },
-  { "GROWING UP", 0x5DCD, 4, {
-      { nullptr, "LEVELS",   "+1 level every real hour." },
-      { nullptr, "EVOLVE",   "At its level, with every stat 40+, a button appears. You choose when." },
-      { nullptr, "FAREWELL", "A final form after 3 days can say goodbye. It blesses the next egg." },
-      { nullptr, "RUN AWAY", "All stats at 0 for an hour. The next egg is common." } } },
+      { nullptr, "HOLD 3 SECONDS",  "Release your pet. See ENDINGS." } } },
+  { "EVOLUTION", 0x5DCD, 4, {
+      { nullptr, "WHEN",      "At its evolution level, with all needs 40+, tap EVOLVE." },
+      { nullptr, "SLIP-UPS",  "Each one adds 1 level to the requirement." },
+      { nullptr, "KEEP FORM", "Evolution is offered again at the next level." },
+      { nullptr, "PROGRESS",  "Swipe up to see its level and evolution target." } } },
+  { "ENDINGS", 0xFD40, 3, {
+      { nullptr, "RELEASE",  "Hold 3 seconds and confirm. Your pet leaves and a new egg appears. No farewell bonus." },
+      { nullptr, "FAREWELL", "Final form after 3 days. Say goodbye to improve the next egg." },
+      { nullptr, "RUN AWAY", "All needs 0 for 1 hour. Care cancels. Tap to let it leave; next egg common." } } },
   { "EGGS & DEVICE", 0xB184, 4, {
-      { nullptr, "RARE EGGS", "Daily streaks and bond make rare eggs and shinies likelier." },
+      { nullptr, "RARE EGGS", "Daily streaks and bond make rare eggs likelier." },
       { nullptr, "CHOOSE",    "Settings, NEW EGG: pick any species." },
       { nullptr, "PWR BUTTON","Click: main screen. 3 clicks: lock. Hold 4 s: off." },
       { nullptr, "BOOT",      "Mute or unmute." } } },

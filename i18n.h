@@ -23,10 +23,10 @@ enum StrId : uint8_t {
   // huevo
   S_EGG_HDR, S_EGG_LEGEND, S_EGG_RARE, S_EGG_TOUCH, S_EGG_MOVES, S_EGG_ALMOST,
   // formatos compartidos
-  S_POKEDEX_FMT,   // "POKEDEX %u/151"
+  S_POKEDEX_FMT,   // "POKEDEX %u/%u"
   S_NAME_FMT,      // "%s%s Nv.%u"
   // dialogo soltar
-  S_RELEASE_FMT, S_YES, S_NO,
+  S_RELEASE_FMT, S_RELEASE_NOTE, S_RELEASE_CONFIRM, S_RELEASE_KEEP,
   // minijuego y saco
   S_HITS_FMT, S_STR_GAIN_FMT, S_NEW_RECORD, S_RECORD_FMT, S_HIT_FAST,
   S_SCORE_FMT, S_GREAT_JOY, S_PLUS_JOY,

@@ -1,5 +1,12 @@
 # TamaPoke web installer
 
+> **Legacy original-board bundle:** the checked-in `manifest.json` and
+> `firmware/*.bin` are **v1.25** and predate this fork's 386-species,
+> English-only and OTA changes. They are intentionally not relabelled as a newer
+> version. Run `bash tools/build_web.sh` before self-hosting a current build.
+> This fork does not currently publish a GitHub Pages installer; for current
+> 1.75C releases use [`../UPDATES.md`](../UPDATES.md).
+
 A one-click page that flashes the firmware and loads the sprites from the browser
 (Chrome/Edge), with no Arduino or drivers. It uses
 [ESP Web Tools](https://esphome.github.io/esp-web-tools/) to flash and **Web

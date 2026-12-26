@@ -1,10 +1,51 @@
 # Changelog
 
 All notable changes to the firmware. Versions match the number shown at the
-bottom of the clock/settings screen (swipe down) and `web/manifest.json`.
+bottom of the clock/settings screen (swipe down) and the OTA release manifest.
+The legacy browser-installer bundle remains at its actual v1.25 version.
 
-Updating from the [web installer](https://socquique.github.io/TamaPoke/web/)
-**without** ticking "Erase device" keeps your Pokémon.
+Updating from a self-hosted web installer **without** ticking "Erase device"
+keeps your Pokémon. For current 1.75C releases, see [`UPDATES.md`](UPDATES.md).
+
+## [Unreleased]
+
+### Changed
+- Rewrote the README for this fork: 386 species across Generations 1–3, normal
+  forms only, English UI, current settings, 1.75C Wi-Fi/OTA flow, and accurate
+  evolution and ending rules.
+- Split the on-device guide's Growing Up page into dedicated **Evolution** and
+  **Endings** pages. The guide now explains slip-up penalties, Keep form,
+  release's new-egg consequence and lack of farewell bonus, and runaway cancel
+  behaviour.
+- The release dialog now says **A new egg replaces it** and uses explicit
+  **RELEASE / KEEP IT** buttons.
+- Marked the inherited v1.25 browser-installer bundle as legacy instead of
+  presenting it as current fork firmware.
+
+## [1.28] - 2026-12-21
+
+### Added
+- Wi-Fi sprite updates combined with firmware OTA: changed files are identified
+  from the release manifest, downloaded individually, SHA-256 checked and
+  installed before the firmware.
+- Complete Gen 2 sprite coverage; shiny sprites removed to keep the 386 normal
+  forms within the 1.75C sprite partition.
+
+## [1.27] - 2026-12-21
+
+### Fixed
+- Corrected an on-device guide page title.
+
+## [1.26] - 2026-12-21
+
+### Added
+- Gen 1–3 Pokédex (386 species), vertically scrolling gallery and English-only UI.
+- Difficulty and egg-choice settings plus the on-device How to play guide.
+- 1.75C phone-assisted Wi-Fi setup and SHA-256-checked firmware OTA releases.
+
+### Fixed
+- Guarded a 1.75C-only training call so other board targets still compile.
+- Improved the Wi-Fi setup page with password visibility and an on-screen join QR.
 
 ## [1.25] - 2026-12-16
 

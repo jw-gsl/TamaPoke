@@ -15,7 +15,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "EGG", "Legendary egg!?", "Rare egg!", "Tap the egg...", "It moves!", "Almost there!",
     "POKEDEX %u/%u",
     "%s%s Lv.%u",
-    "Release %s?", "YES", "NO",
+    "Release %s?", "A new egg replaces it.", "RELEASE", "KEEP IT",
     "%u HITS", "STR +%u", "NEW RECORD!", "BEST: %u", "HIT FAST!",
     "SCORE: %u", "So much fun!", "+happiness",
     "SET TIME", "HOUR", "MIN", "swipe up: cancel", "Lang",

@@ -1,38 +1,42 @@
 # TamaPoke
 
-[![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://socquique.github.io/TamaPoke/web/)
+[![Latest release](https://img.shields.io/github/v/release/jw-gsl/TamaPoke?label=firmware)](https://github.com/jw-gsl/TamaPoke/releases/latest)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
-![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v1.17-8A2BE2)
-[![CI](https://github.com/socquique/TamaPoke/actions/workflows/ci.yml/badge.svg)](https://github.com/socquique/TamaPoke/actions/workflows/ci.yml)
+![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif)
 ![Code](https://img.shields.io/badge/code-CC%20BY--NC--SA%204.0-blue)
-![Languages](https://img.shields.io/badge/languages-9-FFCB05)
-[![Stars](https://img.shields.io/github/stars/socquique/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/socquique/TamaPoke/stargazers)
+![Language](https://img.shields.io/badge/UI-English-FFCB05)
+[![CI](https://github.com/jw-gsl/TamaPoke/actions/workflows/ci.yml/badge.svg)](https://github.com/jw-gsl/TamaPoke/actions/workflows/ci.yml)
 
-A gen-1-Pokémon-inspired tamagotchi for the
-**Waveshare ESP32-S3-Touch-AMOLED-1.75** (round 466×466 AMOLED, CO5300 driver
-over QSPI, CST9217 touch over I2C). Raise any of the 151, evolve it, train it
-and complete them all (shinies included).
+A Pokémon-inspired tamagotchi for the
+**Waveshare ESP32-S3-Touch-AMOLED-1.75** family (round 466×466 AMOLED, CO5300 driver
+over QSPI, CST9217 touch over I2C). Raise any of the **386 Pokémon from Generations
+1–3**, evolve it, train it and complete the Pokédex.
+
+This is an English-only fork of [socquique/TamaPoke](https://github.com/socquique/TamaPoke),
+adding Gen 2–3 species, a scrolling Pokédex, difficulty and egg-choice settings,
+an on-device guide, and Wi-Fi firmware/sprite updates on the 1.75C.
 
 > **Personal, non-commercial fan project.** Code is CC BY-NC-SA 4.0 (no selling it or devices that run it); the sprites are from
 > PMD SpriteCollab (CC BY-NC, Pokémon © Nintendo/Game Freak), and the 3D case is
 > CC BY-NC-SA. See **[License](#license)** and **Credits**.
 
-🔴 **3D-printed Pokéball case + print profiles → [on MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)** · flash it in your browser → **[web installer](https://socquique.github.io/TamaPoke/web/)**
+🔴 **3D-printed Pokéball case + print profiles → [on MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)** · 1.75C firmware and sprite updates → **[latest release](https://github.com/jw-gsl/TamaPoke/releases/latest)**
 
 ## Status
 
-Running on hardware. Implemented: the 151 + shinies animated from microSD, full
-life cycle (egg by rarity → evolution → farewell/release/runaway, each gated
-behind a decision dialog), bred-Pokédex with gallery, battle stats (genes +
-training), retention hooks (streak / bond / medals / name), biome + real-time
-backgrounds, ball minigame, training bag, animated bath, RTC with offline
-progression, battery (AXP2101) and PWR button, anti-burn-in dimming,
-**sound (ES8311)**, **9 UI languages (English default)**, **starter choice on
-first run**, and a one-click **web installer**.
+Running on hardware. Implemented: all **386 normal forms** animated from microSD
+or the 1.75C's LittleFS storage, full life cycle (egg by rarity → evolution →
+farewell/release/runaway, each gated behind a decision), a vertically scrolling
+Pokédex with gallery, battle stats (genes + training), retention hooks
+(streak/bond/medals/name), biome + real-time backgrounds, ball minigame,
+training bag, animated bath, RTC with offline progression, battery (AXP2101)
+and PWR button, anti-burn-in dimming, **sound (ES8311)**, **English UI**,
+starter/egg species choice, difficulty settings, and an on-device guide.
+The 1.75C also has phone-assisted **Wi-Fi setup** and combined **firmware +
+sprite OTA updates**; see [`UPDATES.md`](UPDATES.md).
 
-Pending: wild encounters / battle (designed, not implemented), 3D case, soak
-test. See **Roadmap**.
+Pending: wild encounters / battle (designed, not implemented) and a soak test.
+See **Roadmap**.
 
 ## Game manual (the actual numbers)
 
@@ -71,40 +75,47 @@ While **awake**, per minute:
   (FOOD 30 / JOY 35 / HYG 45). No poops, no slip-ups, can't run away while asleep.
 
 ### Eggs & who you get (spawn odds)
-- **First ever pet:** you pick a starter — **Bulbasaur / Charmander / Squirtle**.
+- **First ever pet:** choose **Bulbasaur / Charmander / Squirtle / Eevee**, or tap
+  **ALL** to browse all 386 species.
 - Hatch the egg: tap it **3×** (or wait — it hatches on its own).
-- Every later egg rolls a **rarity tier** (over the ~79 base forms that come from eggs):
+- Every later random egg rolls a **rarity tier** over the **215 base forms**
+  (130 common / 63 rare / 22 legendary). Settings can instead let you choose any
+  of the 386 species directly.
 
 | Tier | Base chance | After a proper goodbye | # species |
 |---|---|---|---|
-| ✨ Legendary | ~3 %\* | ~10 % | 5 |
-| 🔵 Rare | ~27 % | ~45 % | 27 |
-| ⚪ Common | the rest | the rest | 47 |
+| ✨ Legendary | ~3 %\* | ~10 % | 22 |
+| 🔵 Rare | ~27 % | ~45 % | 63 |
+| ⚪ Common | the rest | the rest | 130 |
 
   \* Legendaries only start appearing once you've **registered ≥ 25** Pokémon.
 - A daily **streak** and high **bond** push rare/legendary odds higher.
 - A clean **goodbye blesses** the next egg; a **run-away curses** it (forces Common).
 - Within a tier it favors species whose **evolution line you haven't finished** (so
-  all 151 are completable).
-- **Shiny:** base **1 / 48** (→ **1 / 24** right after a goodbye), improved by
-  streak/bond down to a best of **1 / 8**. Tracked separately in the dex.
+  all 386 are completable).
+- This fork has **no shiny forms**; normal sprites are used throughout.
 - Every hatch rolls unique **genes** (90–110 % per stat) — no two are identical.
 
 ### Evolution
-- Triggers when **level ≥ its evolution level** (16 for most base forms; ~30 for
-  stone-style, ~40 for trade-style) **and every stat ≥ 40** at that moment.
-- **Never automatic** — a button appears and **you tap to witness it** (with a
-  flicker between the old and new form). Each **slip-up delays it by 1 level**.
-- You can **decline** ("keep form"); it re-offers at the next level.
+- Becomes available when **level ≥ its species' evolution level** (16 for many base
+  forms; later for stone/trade-style lines) **and every need ≥ 40** at that moment.
+- **Never automatic** — an **EVOLVE** button appears and **you tap to witness it**
+  (with a flicker between the old and new form). Each **slip-up adds 1 level** to
+  the requirement. Evolution is also unavailable while asleep.
+- You can **decline** (**Keep form**); it is offered again at the next level.
+- The stat card's **Progress** page shows the level target and any slip-up penalty.
 - *Eevee* branches toward whichever evolution you're still missing.
 
 ### The three endings (you choose & witness each — none auto-fire)
 - 💛 **Farewell** — when it's a **final form** that has lived **3 days**. A button
-  appears; triggering it **blesses your next egg**. You can **postpone** ("stay
-  together", re-offered in a day). The good ending.
-- 💔 **Run-away** — if you let **all four stats sit at 0 for a full hour**. A single
-  act of care cancels it. It **curses the next egg** (forces Common). The sad ending.
-- 👋 **Release** — long-press the creature to let it go on your terms (neutral).
+  appears; triggering it **blesses your next egg**. You can **postpone** (**Stay
+  together**, re-offered in a day). The good ending.
+- 💔 **Run-away** — if you let **all four needs sit at 0 for a full hour**. A
+  warning button appears; a single act of care cancels it. If you tap the warning,
+  the next egg is forced Common. The sad ending.
+- 👋 **Release** — hold the creature for **3 seconds**, then confirm **RELEASE**.
+  The dialog warns that a new egg will replace it. This is a neutral ending with
+  **no farewell bonus**; choose **KEEP IT** to cancel.
 
 After any ending, a **new egg** appears.
 
@@ -112,13 +123,13 @@ After any ending, a **new egg** appears.
 - **Streak** (player-wide, survives across pets): first care each real day; milestones
   at **3 / 7 / 30 / 100** days; skipping a day breaks it.
 - **Bond** (per pet, resets on hatch): grows with affection (**cap +8/day**), cools on
-  neglect. Both streak & bond improve egg/shiny odds.
+  neglect. Both streak & bond improve egg rarity odds.
 - **8 medals** (Lv10/25/50, favorite berry found, 7-day streak, max bond, final form,
   "fit" = weight 0 & no slip-ups), per-pet + a global counter.
-- **Pokédex:** raising a species registers it; **151 + shinies** to complete.
+- **Pokédex:** raising a species registers it; **386 species** to complete.
 
 ### Battle stats
-ATK / DEF / SPD = real **Gen-1 base** × genes + level + training (STRENGTH ← bag,
+ATK / DEF / SPD = real **base stats** × genes + level + training (STRENGTH ← bag,
 SPEED ← minigame, DEFENSE ← 12 h of unbroken good care). *(Battles: on the roadmap.)*
 
 ## Hardware
@@ -142,7 +153,6 @@ SPEED ← minigame, DEFENSE ← 12 h of unbroken good care). *(Battles: on the r
 | GFX Library for Arduino (`Arduino_GFX`) | moononournation | CO5300 over QSPI + framebuffer in PSRAM |
 | SensorLib | Lewis He | CST9217 touch + PCF85063 RTC |
 | XPowersLib | Lewis He | AXP2101 PMU (battery, brightness, PWR button) |
-| U8g2 | olikraus | CJK glyphs (`unifont_t_japanese3`, the only Japanese subset that also carries `！？。、「」`; `unifont_t_korean2` for Hangul, 2350 syllables against korean1's 478); only the font data is used, not its display driver |
 | ESP_I2S (bundled in the ESP32 core) | Espressif | I2S to the ES8311 codec |
 
 ## IDE setup / build
@@ -177,7 +187,7 @@ must be FAT32, as it is never auto-formatted on this board. SD support there is
 untested on hardware; without a card the sprites come from flash. In the Arduino IDE set the same flag
 under *Extra ESP32 compile flags*. Details in `board.h`.
 
-### Alternative board: Waveshare ESP32-S3-Touch-AMOLED-1.75C (experimental)
+### Waveshare ESP32-S3-Touch-AMOLED-1.75C (release build)
 
 The firmware also targets the **ESP32-S3-Touch-AMOLED-1.75C** (same 466×466
 CO5300 panel and CST9217 touch, aluminium case, 32 MB flash, **no microSD** and
@@ -190,11 +200,14 @@ tools/build_spritefs.sh ./out/storage.littlefs.bin
 tools/flash_175c.sh --port /dev/ttyACM0 --out ./out
 ```
 
-Sprites live in a LittleFS partition in flash (151 normal forms; shinies fall
-back to the normal sprite), the clock is a software clock set from the clock
-screen, and the 1.75C adds a triple-PWR pocket screen lock, BOOT-button mute
-and more reliable strength-training taps. The default build is still the
-original 1.75. Details, pins and flashing in [`PORTING.md`](PORTING.md).
+Sprites live in a LittleFS partition in flash (**386 normal forms**), the clock is
+a software clock set from the clock screen, and the 1.75C adds a triple-PWR
+pocket screen lock, BOOT-button mute and more reliable strength-training taps.
+**Settings → WIFI** configures a home network; **Settings → UPDATE** installs
+verified firmware and changed sprites from this repository's releases. See
+[`UPDATES.md`](UPDATES.md). The default local build is still the original 1.75;
+the tagged release workflow currently builds the 1.75C. Details, pins and
+flashing are in [`PORTING.md`](PORTING.md).
 
 ### Alternative board: SpotPear 1.28" AI Ball (experimental)
 
@@ -224,8 +237,7 @@ low-battery saving or shutdown). The power button isn't wired up yet. Sound,
 the microSD sprites and saving work as on the original board.
 
 Sprites: put a microSD card in the ball and send them over USB with
-`python3 tools/send_sd.py --port <port>` (see below), or use the web
-installer's "Load sprites" button.
+`python3 tools/send_sd.py --port <port>` (see below).
 
 **Flashing replaces the stock XiaoZhi firmware entirely** (no voice/AI). Back
 it up first if you may want it back, and erase once so its OTA data can't boot
@@ -240,11 +252,15 @@ arduino-cli upload -p <port> --fqbn "$FQBN" \
 
 Pins and details in `board.h`.
 
-### Easiest install: the web installer
+### Browser installer source (not currently published for this fork)
 
-`web/index.html` flashes the firmware (ESP Web Tools) and pushes the sprites to
-the SD over Web Serial, no Arduino needed. Serve it over HTTPS or `localhost`
-(secure context) and open it in **Chrome/Edge**. See [`web/README.md`](web/README.md).
+`web/index.html` contains the inherited ESP Web Tools installer and Web Serial
+sprite loader for microSD boards. It can be self-hosted over HTTPS or `localhost`
+and opened in **Chrome/Edge**; see [`web/README.md`](web/README.md). This fork
+does **not** currently have a GitHub Pages installer. The upstream project's
+installer installs upstream firmware, not this Gen 1–3 fork. For the 1.75C, use
+the local USB build above for the first install and [`UPDATES.md`](UPDATES.md)
+for later releases.
 
 ### Generate and load the sprites yourself
 
@@ -252,11 +268,11 @@ All sprites come from **[PMD SpriteCollab](https://github.com/PMDCollab/SpriteCo
 (CC BY-NC). You can regenerate the whole set and load it onto your board with the
 pipeline below — the firmware accepts files over USB (PUT protocol with per-block
 ACK), so you don't have to remove the card. It has to be FAT32: if the board can't
-read it, the [web installer](https://socquique.github.io/TamaPoke/web/) offers to
-format it (that erases the card). The board never formats a card by itself.
+read it, a self-hosted browser installer can offer to format it (that erases the
+card). The board never formats a card by itself.
 
 ```bash
-python3 tools/pack_pmd.py       # fetch + pack PMD sprites: the 151 + shiny -> tools/sdcard/mons/p[s]NNN.bin
+python3 tools/pack_pmd.py       # fetch + pack 386 normal PMD sprites -> tools/sdcard/mons/pNNN.bin
 python3 tools/make_thumbs.py    # Pokédex thumbnails (from the PMD sprites) -> thumbs.bin
 python3 tools/send_sd.py        # send tools/sdcard/mons/* to the board's SD over USB
 ```
@@ -267,18 +283,20 @@ To make the **one-click web-installer bundle** instead of sending over USB:
 python3 tools/pack_bundle.py    # bundle tools/sdcard/mons/* into web/sprites.pak
 ```
 
-Then load it from the web installer's **"Load sprites"** button (or `send_sd.py`
-above). `pack_pmd.py` also takes individual dex numbers, e.g. `pack_pmd.py 7 25`.
-(~40 MB total, all PMD. Versioned under `tools/sdcard/`.)
+Then load it from a self-hosted installer's **Load sprites** button (or
+`send_sd.py` above). `pack_pmd.py` also takes individual dex numbers, e.g.
+`pack_pmd.py 7 25`. The full normal set is about **17.5 MB** and is versioned
+under `tools/sdcard/`.
 
 ## How to play
 
-On first run you **choose a starter** (Bulbasaur / Charmander / Squirtle). After
-that you start with an **egg**. Tap it 3 times or wait and it hatches. From then
-on, care for your companion:
+On first run choose one of the four featured starters or tap **ALL** to choose
+from all 386. After that you start with an **egg**. Tap it 3 times or wait and
+it hatches. From then on, care for your companion:
 
-**Four stats** that decay: **FOOD**, **JOY**, **ENE** (energy), **HYG** (hygiene).
-If one bottoms out it counts as a *slip-up*.
+**Four needs** that decay: **FOOD**, **JOY**, **ENE** (energy), **HYG** (hygiene).
+Letting one reach **10 or below** counts as a *slip-up*. Settings offers **Easy /
+Normal / Hard** drain rates.
 
 **Buttons (bottom arc, icons):**
 - 🍎 **Feed** → food menu: 3 berries (each species has a hidden favourite that
@@ -294,25 +312,29 @@ If one bottoms out it counts as a *slip-up*.
 - Vertical swipe up = open the **stat card** (4 pages: Profile / Battle / Medals /
   Progress; swipe between them; tap the name on Profile to rename; on Battle the
   "Train strength" button opens the bag).
-- Swipe down = **set the clock** and pick the **language** + sound on/off.
-- Long press (3 s) on the creature = **release** dialog.
+- Swipe down = **clock and Settings**: sound, brightness, difficulty, egg choice,
+  the **How to play** guide, and (on 1.75C) Wi-Fi/updates.
+- Long press (3 s) on the creature = **release** dialog. Confirming replaces the
+  pet with a new egg and gives no farewell bonus.
 
-**Physical PWR button:** short = screen on/off · long (4 s) = full power-off
-(the RTC stays alive, so time passes even while it's off).
+**Physical PWR button:** on the original 1.75, short = screen on/off; on the
+1.75C, short = main screen and triple = pocket lock. Long (4 s) = full power-off
+(where supported, the RTC stays alive so time passes while off).
 
 ## Decisions: you choose, and you watch
 
 The three life-cycle endings and evolution **don't happen on their own** — when
-the conditions are met a button appears and you tap it (so you're present to
-witness it), each opening a two-option dialog:
+the conditions are met, a button or hold gesture lets you trigger them so you are
+present to witness them:
 
-- **Evolution** (red button): *Evolve* (epic animation: halo, rays, sparkles and
-  a **flicker between the old and new form**) or *Keep form* (re-offered next level).
-- **Farewell** (gold button, final form + 3 days): *Say goodbye* (warm farewell,
-  rising hearts → new egg) or *Stay together* (keep your companion; re-offered in
-  a day). Tension: a maxed-out friend vs. completing the Pokédex.
-- **Runaway** (dark button, total neglect for 1 h): a somber "feels abandoned"
-  ending in the rain — caring for the creature cancels it.
+- **Evolution** (red button): **Evolve** (halo, rays, sparkles and a flicker
+  between the old and new form) or **Keep form** (re-offered next level).
+- **Farewell** (gold button, final form + 3 days): **Say goodbye** (warm farewell,
+  rising hearts → new egg) or **Stay together** (re-offered in a day).
+- **Runaway** (dark button, total neglect for 1 h): tap to witness the somber
+  ending, or care for the creature to cancel it.
+- **Release** (hold for 3 s): the dialog explains the new-egg consequence and
+  offers **RELEASE** or **KEEP IT**.
 
 ## Sprites: PMD SpriteCollab everywhere
 
@@ -332,22 +354,20 @@ thumbnails (`SdThumbs`). `SdMon` (TPK1) remains as a dormant legacy fallback onl
 
 ## Pokédex and species data
 
-`tools/dex_data.py` is the **single source**: name, slug, type (accent colour +
-background biome), evolution line with gen-1 levels, rarities and starters.
-`tools/dex_stats.py` has the real base stats (from PokéAPI). `tools/gen_names.py`
-pulls the **official localized names** from PokéAPI into `tools/dex_names.py`
-(only French and German differ in gen 1; Spanish, Italian and Portuguese use the
-English ones). `gen_dex.py` emits `dex.h` (the `DEX_TBL[152]` table plus the
-per-language name tables and the `dexName()` accessor). The pet's identity is its
-Pokédex number (persisted in NVS).
+`tools/dex_data.py` contains the original Gen 1 data and
+`tools/dex_data_ext.py` extends it through Gen 3. Evolution lines, rarities,
+types and base stats were imported from PokéAPI; the source CSVs are under
+`tools/pokeapi/`. `tools/gen_dex.py` emits `dex.h` with **386 species**, the
+scrolling gallery order, English names and evolution data. The pet's identity is
+its national Pokédex number (persisted in NVS).
 
-- **Evolution** gen-1 style (levels 16/36/…; stones ≈30, trade ≈40; Eevee
-  branches to whichever evolution you're missing). Each slip-up delays it 1
-  level; it won't evolve with any stat < 40 or while asleep.
+- **Evolution** uses each species' configured level. Each slip-up adds 1 level;
+  it cannot evolve with any need below 40 or while asleep. Eevee branches toward
+  an evolution missing from the Pokédex where possible.
 
 ## Battle stats and training
 
-Each creature has ATK/DEF/SPD = real gen-1 base × **genes** (90–110 %, rolled at
+Each creature has ATK/DEF/SPD = real base stats × **genes** (90–110 %, rolled at
 hatch) + level + **training**:
 - SPEED ← the minigame
 - DEFENSE ← sustained good care (12 h with no slip-ups)
@@ -366,29 +386,21 @@ and burns off with training.
   a global counter. Medals page of the stat card.
 - **Name**: touch keyboard; the nickname rules the header and the card.
 
-High streak and bond **improve the egg roll** (rarity and shiny): caring well
-always pays off.
+High streak and bond **improve the egg roll's rarity**: caring well pays off.
 
-## Life cycle, eggs by rarity, languages
+## Life cycle, eggs by rarity, language
 
-The life cycle lasts **3 days** of play. Three endings (all leave a new egg):
-**farewell** (final form + 3 days), **release** (long press), **runaway** (all 4
-bars at zero for 1 h). Each bred species is recorded in the **bred Pokédex**
-(normal and shiny separately).
+The life cycle can end after **3 days** in a final form. Three endings (all leave
+a new egg): **farewell** (final form + 3 days), **release** (hold for 3 seconds),
+and **runaway** (all 4 needs at zero for 1 h). Each raised species is recorded in
+the **Pokédex**.
 
-The egg rolls rarity over the ~79 base forms (47 common / 27 rare / 5 legendary),
-**biased towards the lines you're missing** (all 151 are completable), blessed by
-a farewell and punished by a runaway. Legendaries only with 25+ registered.
-**Shiny** 1/48 (better with streak/bond/farewell).
+The random egg rolls rarity over **215 base forms** (130 common / 63 rare /
+22 legendary), **biased towards lines you're missing** so all 386 can be
+completed. A farewell improves the roll; a runaway forces Common. Legendaries
+unlock with 25+ registered species. This build has **no shiny forms**.
 
-**Languages:** the UI ships in 9 languages — English (default), Spanish, French,
-German, Italian, Portuguese, Japanese, Korean and Dutch — switchable from the settings
-screen (swipe down).
-**Pokémon names are localized too**: French, German, Japanese and Korean show
-the official names (Bulbizarre, Bisasam, フシギダネ, 이상해씨...). Spanish, Italian,
-Portuguese and Dutch use the English ones, which is what those regions officially use
-for gen 1. Nidoran♀/♂ read ニドランF/M in Japanese and 니드런 암/수 in Korean: no
-U8g2 unifont subset carries ♀ or ♂, so each language picks its own substitute.
+**Language:** the UI and species names are **English only**.
 
 ## Backgrounds: biome + real time
 
@@ -422,16 +434,16 @@ Details in [`TIMESYNC.md`](TIMESYNC.md).
 - `sdmon.h` / `sdmon.cpp` — TPK1 (animated) and TPK2 (PMD) sprites + thumbnails, and file reception over USB (PUT/LS)
 - `rtcbat.h` / `rtcbat.cpp` — PCF85063 RTC + AXP2101 PMU (battery, brightness, PWR button)
 - `audio.h` / `audio.cpp` — ES8311 + I2S + Game-Boy-style tone synth (non-blocking task)
-- `i18n.h` / `i18n.cpp` — the 9-language string tables
-- `dex.h` — GENERATED (`gen_dex.py`): the 151 table
+- `i18n.h` / `i18n.cpp` — English UI string table
+- `dex.h` — GENERATED (`gen_dex.py`): the 386-species table
+- `otaupdate.h` / `otaupdate.cpp` / `otaversion.h` — verified firmware and sprite OTA updates
+- `wifisetup.h` / `wifisetup.cpp` — 1.75C phone-assisted Wi-Fi setup
 - `species.h` — GENERATED (`sprites.py`): fallback sprites, UI icons, colours
 - `pin_config.h` — the board's official pins
-- `tools/` — pipeline: `dex_data.py` (data), `dex_stats.py`, `dex_names.py` +
-  `gen_names.py` (localized names), `gen_dex.py`,
-  `sprites.py` (workshop), `pack_pmd.py` / `make_thumbs.py`
-  (packers), `pack_bundle.py` (web bundle), `send_sd.py` (SD upload), `touch_log.py`
-- `tools/sdcard/mons/` — the generated .bin files (animated, shiny, PMD, thumbnails)
-- `web/` — the browser installer (ESP Web Tools + Web Serial sprite loader)
+- `tools/` — species data and PokéAPI imports, `gen_dex.py`, sprite packers,
+  `pack_bundle.py` (web bundle), `send_sd.py` (SD upload), and hardware utilities
+- `tools/sdcard/mons/` — generated normal-form .bin files and thumbnails
+- `web/` — self-hostable legacy browser installer + Web Serial sprite loader
 
 ## Battery
 
@@ -478,7 +490,7 @@ To test fast: lower `PET_TICK_MS`, `MINUTES_PER_LEVEL` and `FAREWELL_AGE_MIN` in
   still to pick (auto / timing / turn-based).
 - **Soak test** 24–48 h (instrumentation ready: `HEALTH` command/heartbeat).
 
-*(Done: 3D-printed case [published on MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi); repo public with the browser installer + one-click sprite bundle.)*
+*(Done: 3D-printed case [published on MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi); 386-species Gen 1–3 Pokédex; English UI; on-device guide; 1.75C Wi-Fi setup and firmware/sprite OTA releases.)*
 
 ## Community forks
 
